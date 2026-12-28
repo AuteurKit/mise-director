@@ -172,6 +172,8 @@ def run_speech_probe(lines):
     """Invoke sibling speech_probe.ps1 and return parsed timing records."""
     if not lines:
         return []
+    if sys.platform != "win32":
+        raise RuntimeError("SAPI 测速仅支持 Windows（非 Windows 环境请省略 --sapi）")
     probe = Path(__file__).with_name("speech_probe.ps1")
     shell = shutil.which("pwsh.exe") or shutil.which("pwsh") or shutil.which("powershell.exe") or "powershell.exe"
     completed = subprocess.run(
@@ -843,7 +845,7 @@ def check_operator_files(ops, first=1, media_root=None, audio_root=None, base_di
         for _, name, rest in SLOTS.findall(op):
             if not (m := SLOT_PATH.search(rest) or re.search(r"([^\s(（]+?\.(?:png|jpe?g|webp|mp3|wav|m4a|mp4|mov))(?=\s|$|\(|（)", rest, re.I)):
                 continue
-            rel_path = Path(m.group(1).strip())
+            rel_path = Path(m.group(1).strip().replace("\\", "/"))
             root = u_audio if rel_path.suffix.lower() in (".mp3", ".wav", ".m4a") else u_media
             full = rel_path if rel_path.is_absolute() else ((root / rel_path) if root else rel_path)
             checked += 1

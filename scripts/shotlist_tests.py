@@ -2684,18 +2684,28 @@ class Stage2P1HardeningTests(unittest.TestCase):
         self.assertGreaterEqual(len(r_obs["craft_summary"]["units"][0]["observations"]), 4)
 
     def test_s2_6_fast_pace_sapi_and_unsupported_language_probe(self):
-        fast_line = "你别以为我不知道你上个月在董事会上干了什么好事！"
-        res_probe = run_speech_probe([fast_line, {"text": fast_line, "pace": "fast"}, "こんにちは、今日はいい天気ですね。", "안녕하세요, 반갑습니다.", "Voilà où était passé l'été dernier."])
-        self.assertTrue(res_probe[0]["status"] == "ok" and res_probe[1]["status"] == "ok" and res_probe[1]["active"] < res_probe[0]["active"] * 0.88)
+        en_line = "Do not pretend you forgot what happened at the board meeting last month!"
+        zh_line = "你别以为我不知道你上个月在董事会上干了什么好事！"
+        if sys.platform != "win32":
+            with self.assertRaisesRegex(RuntimeError, "仅支持 Windows"):
+                run_speech_probe([en_line])
+            return
+        res_probe = run_speech_probe([en_line, {"text": en_line, "pace": "fast"}, "こんにちは、今日はいい天気ですね。", "안녕하세요, 반갑습니다.", "Voilà où était passé l'été dernier.", zh_line, {"text": zh_line, "pace": "fast"}])
+        self.assertTrue(res_probe[0]["status"] == "ok" and res_probe[1]["status"] == "ok" and res_probe[1]["active"] < res_probe[0]["active"] * 0.88, res_probe[:2])
         for idx in (2, 3, 4):
             self.assertEqual((res_probe[idx]["status"], res_probe[idx]["reason"]), ("unmeasured", "unsupported_lang"))
+        if res_probe[5]["status"] == "ok":
+            self.assertTrue(res_probe[6]["status"] == "ok" and res_probe[6]["active"] < res_probe[5]["active"] * 0.88, res_probe[5:7])
+        else:
+            self.assertEqual((res_probe[5]["status"], res_probe[5]["reason"]), ("unmeasured", "missing_sapi_voice_zh"))
 
+        win = round(res_probe[1]["active"] + (res_probe[0]["active"] - res_probe[1]["active"]) * 0.55, 1)
         p_norm = copy.deepcopy(PHOTO)
-        p_norm["seconds"] = 8.5
-        p_norm["beats"][2].update(quote=fast_line, line=fast_line)
-        p_norm["units"][0]["seconds"] = 8.5
-        p_norm["units"][0]["shots"][2].update(seconds=4.5, steps=[{"until": 4.5, "action": "林夏抬头连珠炮质问", "speech": ["C", fast_line], "delivery": "语速飞快质问"}])
-        src_fast = SOURCE_TEXT.replace("低声说：“我回来了。”", fast_line)
+        p_norm["seconds"] = round(4.0 + win, 1)
+        p_norm["beats"][2].update(quote=en_line, line=en_line)
+        p_norm["units"][0]["seconds"] = round(4.0 + win, 1)
+        p_norm["units"][0]["shots"][2].update(seconds=win, steps=[{"until": win, "action": "林夏抬头连珠炮质问", "speech": ["C", en_line], "delivery": "语速飞快质问"}])
+        src_fast = SOURCE_TEXT.replace("低声说：“我回来了。”", en_line)
         _check_veto(self, p_norm, "SAPI 净发声超窗", src_fast, use_sapi=True)
 
         p_norm["units"][0]["shots"][2]["steps"][0]["pace"] = "fast"
