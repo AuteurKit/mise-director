@@ -1,0 +1,62 @@
+# 电影分镜表与编译器契约（`shotlist.py`）
+
+由 Agent 读剧本后自建 UTF-8（无 BOM）JSON 编译交付。参考样例：[photo.json](../evals/photo.json)（纯文本最小提案）· [neutral_happywan_sample.json](../evals/neutral_happywan_sample.json)（完整 `neutral` 样例）。
+
+## 一、CLI 编译与校验命令（Skill 根目录运行）
+
+先省略 `--out` 查看 JSON 诊断，通过后再写出（默认防覆盖，重编加 `--force`）：
+
+```text
+python -X utf8 -B scripts/shotlist.py evals/photo.json --source evals/photo.txt --out photo.md
+python -X utf8 -B scripts/shotlist.py plan.json --source script.md --sapi --assets-dir ./assets --html-out workorder.html --out board.md
+python -X utf8 -B scripts/shotlist.py plan.json --source script.md --thumb-dir ./assets --html-out workorder.html --force
+python -X utf8 -B scripts/shotlist.py plan.json --source script.md --profile mise.sd20.json --style style.md --ledger assets.md --sapi --out board.md
+python -X utf8 -B scripts/sd20_lint.py episode.md --script script.md --profile mise.sd20.json --frozen blueprint.md --html approved.html --svg location.svg --plan plan.json
+python -X utf8 -B scripts/sd20_lint.py --mode sd26 [--variant flagship|flash] workorder_sd26.md --script script.md --svg location.svg --plan plan.json
+```
+
+| 参数 / 模式 | 作用 |
+| :--- | :--- |
+| `--html-out <file>` / `--verify-html <file>` | 单源直出离线 HTML（直读 [HTML_TEMPLATE.md](HTML_TEMPLATE.md) §6/§7）或校验 `.prompt-block` 逐字节同源、零外网、零占位符 |
+| `--check-files` / `--assets-dir <dir>` / `--thumb-dir <dir>` | `--assets-dir`（可重复）严格验文件存在并嵌缩略图；`--thumb-dir`（可重复）仅递归嵌缩略图，缺图降级提示不阻断草稿导出 |
+| `--sapi` / `pace: "fast"` | Windows `SAPI.SpVoice` 中性测速（非 Windows 省略）；`pace="fast"` 纸面按 `5.5 字/s`、`4.2 词/s`、`--sapi` 走 `Rate=2` 附 `cost=0` 复核；未传 `--sapi` 时超 `1.0–1.5×` 步窗扣 `6` 分、超 `1.5×` `veto`；非中英入 `advisories` |
+| `--speech-norm SRC=DST` | 口语数字/同音归一化（与 `plan.speech_norm` 同步） |
+| `sd20_lint.py --mode sd26` / `--svg --plan` | 校验 SD2.6 全模态句柄/四符号/硬限；`--svg --plan` 核对俯视 SVG 与计划单元号/镜号/时长一致；SD2.0 草稿宽松检查加 `--loose` |
+
+## 二、JSON 字段契约（全层白名单键校验，未知键直接 `veto`；入口深拷贝不改原对象）
+
+### 1. 顶层与平台配置
+
+| 维度 | 关键字段与默认值 |
+| :--- | :--- |
+| **必填** | `title`, `model`（`"neutral"` \| `"Seedance 2.0"`）, `ratio`（`neutral` 宽银幕可写 `2.39:1`、投放映 `21:9`；SD2.0 用 `21:9`）, `seconds`, `scenes`, `assets`, `voices`, `beats`, `units` |
+| **通用可选** | `medium`（`photoreal`/`stylized3d`/`2d`/`painterly`/`stylized`）, `fps`（`"24fps"`\|`24`）, `no_music`（`true`）, `pace`（`"normal"`\|`"fast"`）, `dialogue_rule`, `speech_norm`, `span: [起始唯一原文, 结束唯一原文]`, `post_nodes: [{shot, unit, type, spec, handoff}]`（输出 Markdown 台账，严禁入可复制提示词）, `proposal_only: true`, `object_only`, `strict_style`, `notes`, `frontmatter`, `profile_required` |
+| **`neutral`（HappyWan 硬限）** | `min_seconds: 2`, `max_seconds: 45`, `max_total_refs: 70`, `max_slots: [50, 10, 10]`, `max_chars: 25000`, `ref_syntax: "index"`（可选 `"at"`）, `micro_acting_mode: "separate"`（可读面孔填 `acting`；`"inline"` 允许融入 `action`；凡填 `acting` 输出纯净 `微表演细节：`）, `require_style: false`（非 `proposal_only` 仍必含 `unit.style` 与显式 `音频：`/`音乐：`; `true` 启 10 字段严检）, `integer_unit_seconds: false`（投产建议 `true`）, `pairs: [[a, b]]` |
+| **Seedance 2.0** | `max_seconds: 15`, `max_chars: 5000`, `max_slots: [9, 3, 3]`, `max_total_slots: 12`；正式计划默认 10 字段严检（仅 `proposal_only: true` 或 `strict_style: false` 放宽） |
+
+### 2. `beats[]`、`assets`、`voices`、`scenes`
+
+- **`beats[]`**：`id, scene, quote`（按剧本顺次逐字摘录、不重叠）；有台词补 `speaker, line`（原词原标点不翻译；剧本 `>`+反引号识为锁字对白）。每条 `id` 唯一归属一镜，跨镜延续写 `continues`。
+- **`assets` / `voices`**：键为固定简称；值含 `kind`（`image`/`video`/`audio`）、`lock`（绑实图者聚焦当场入画可见特征与动态状态）、可选 `unit_locks`（按 `unit_id` 裁剪）、`voice_desc`、`details`、`conflicts`、`text_only_reason`；有文件加 `file`（禁空白与 `@`）与 `role`（音频加 `for` 指说话人）。`voices` 记固定声线，挂音频填 `（参考音色）`。`neutral` 绑音频自动标 `（参考音频N）`，无音频角色声线并入头部角色锁（`；声线：...`）；SD2.0 无音频声线自动补中文括号。换装另建资产名；动态开合/干湿/持有人入 `in`/`out`。
+- **`scenes`**：键为场次号，值含 `where, look, asset, opening`；常规叙事填 `conflict, turn`，诗意/氛围场可改填 `mood`、`sensory_contrast`。同场跨单元自动续接；`S1→S2→S1` 回切默认续接前次离场末态（仅重置回初始态时单元设 `reset_scene: true`）；跨场填 `transition` 与 `carry`（未入 `carry` 的同名状态突变记 `cost=0` advisory）。
+
+### 3. `units[]` 与 `shots[]`
+
+- **`units[]`**：必填 `id`（连续 `U-01...`）, `scene, seconds, layout, shots`；可选 `plot_overview`（仅人工单元头）、`object_only: true`（省 `皮肤：`/`表演：` 并写清单标注）、`one_shot: true|false`（`neutral` 单镜 `≥8s` 默认注 `单镜头连续拍摄（one-shot，全程无剪辑）。`）、`extra_scenes`、`reset_scene`、`transition`、`carry`、`style`（10 字段见 [STYLE_BLOCK.md](../references/STYLE_BLOCK.md)；配 `--style` 时可用字典，模板末行含 `<时长>秒。<画幅>。`）。`layout` 见 [SPATIAL_BLOCKING.md](../references/SPATIAL_BLOCKING.md)，`neutral` 以 `（...）：` 起头自动补 `空间布局`。
+- **`shots[]`**：
+
+| 分组 | 字段与校验要点 |
+| :--- | :--- |
+| **光学与构图** | `owns`（纯续镜 `[]` 配 `continues`）, `seconds`, `size`（10 标准景别：`大远景/远景/全景/中全景/中景/中近景/近景/特写/大特写/微距`）, `angle`（`过肩`/`俯拍` 写此）, `lens`（实拍/3D 须含正焦距与正光圈；非写实可省）, `composition`（`neutral` 原样保留）, `center: [x,y]`（9:16 边缘入 `advisories`）, `heights: [low,high]`（9:16 静态紧景别高差 `≤1m`，动态垂摇入 `advisories`）, `move`, `focus`（含 `跟焦/锁焦/合焦/移焦/拉焦` 时不重拼）, `reason`, `purpose`（非空且 `≠reason`）, `light`, `cut`（有意同构设 `intentional_repeat: true`） |
+| **投影与轴线** | `projection: {gate_mm, points: [[x,y,z],...]}`（横/方按宽、竖按高算视场，可显式设 `sensor_w_mm`/`sensor_h_mm`/`gate_axis`，见 [CINEMATOGRAPHY_AND_LIGHTING.md §一](../references/CINEMATOGRAPHY_AND_LIGHTING.md)）；`visible`, 可选 `offscreen`（纯文字画外角色自动补声线且同单元免重）, `detail`, `axis`（同轴相邻镜复用一致串）, `screen`（`左/中/右`; 换边用 `moved`/`screen_end`; 居中与子集 `左/右↔中` 入 `advisories`, 无依据 `左↔右` 翻转硬阻断）, `looks: [[谁,看谁,方向]]`（支持八向与 `镜中`）, `bridge`（换场/过轴/有意越轴动机） |
+| **状态与步序** | `in`（可省承接上镜 `out`）, `out`（同键集，变键在对应步填 `changes`）；`steps[]` 含 `action`、可选 `from`（抢话重叠 `≤1.2s`，`0.5–1.2s` 入 `advisories`）、`until`、`pace`、`sfx`（静默省）、`speech: [id, 原话]`、`delivery`（动作在台词中/后时在 `action` 写 `{speech}`）。镜内绝对秒点须落在本镜 `[start, end]` |
+| **表演与切点** | `faces` 与 `acting: {角色简称: {cue, response}}`（大远景/远景/全景、背影/遮面/局部/主观、`<1.5s` 无对白或填 `no_face_reason` 时 `faces: []`，详见 [ACTING_CRAFT.md](../references/ACTING_CRAFT.md)）；`read_point`（同现于 `composition` 与 `focus`）；单元非末镜可填 `cut_on`（含明确剪辑词保留，余按硬切）。报告分 `veto`（阻断）/ `revise`（扣分）/ `advisories`（`cost=0`） |
+
+## 三、连续性、静动分层与 `--profile` 锁定
+
+- **跨单元自洽 vs 单元内续接**：各单元首镜无跨段记忆，必须自洽复写站位、姿态与道具，禁写 `承接上单元`/`沿用前段`/`承接上镜`（硬阻断）；单元内镜头 2+ 可自然顺接余势。
+- **静动分层**：静态站位、画幅方位与前景肩缘写 `机位：`；`动作：` 写面向实景目标的行动与人物自身左右，仅中途进出画或镜内转向写动态屏幕方向矢。
+- **`--profile mise.sd20.json` 强校验**：含 `version` 时必配 `--style`（YAML `version:` 精确相等）及 `plan.frontmatter` 八键（`doc_id, stage, status, version, last_updated, upstream_sources, downstream_targets, canon_locks`）；含 `file` 资产必配 `--ledger` 竖线表；实拍多人镜必填 `projection`；未绑文件资产补 `text_only_reason`；`profile.sapi=true` 且有台词必带 `--sapi`；`units[].style` 可为键对应 `[占位键]` 的字典另加 `技术与物理`、`音频`。
+- **交付隔离**：编译输出分镜表、上传清单、可复制视频词及报告 `craft_summary`；Markdown 末尾附 `导演视听多样性体检`、`资产-镜头反向依赖表`、`跨集末态交接单` 与 `POST_NODES` 台账，全部与可复制视频提示词隔离。
+
+<!-- provenance: mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->

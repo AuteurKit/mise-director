@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 暗色参考模板(1440x860，按需扩展画布/多面板/剖面)。0°=-Y顺时针；默认9:16竖置全画幅(20.25×36mm)实算视锥，16:9/2.39:1横屏按36mm宽画门重算张角(35mm≈54.4°/50mm≈39.6°/85mm≈23.9°)；0未用<defs>；必跑sd20_lint.py(svg检)。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860">
+<metadata>mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director</metadata>
+<defs>
+<style>
+text{font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif}
+symbol{overflow:visible}
+.h1{font-size:21px;font-weight:700;fill:#F8FAFC}
+.sub{font-size:12px;fill:#94A3B8}
+.sec{font-size:13px;font-weight:700;fill:#E2E8F0}
+.mn{font-family:"Cascadia Mono","Consolas","DejaVu Sans Mono",monospace;font-size:10.5px;font-weight:700;fill:#E0F2FE}
+.lb{font-size:12px;font-weight:600;fill:#F1F5F9}
+.ls{font-size:10.5px;font-weight:500;fill:#94A3B8}
+.ax{font-size:11px;font-weight:700;fill:#FB923C}
+.sh{font-size:11.2px;font-weight:600;fill:#CBD5E1}
+.cp{font-size:10px;font-weight:600;fill:#5EEAD4}
+.a1{font-size:12.2px;font-weight:500;fill:#F1F5F9}
+.a2{font-size:12px;fill:#D8E2EE}
+.ch{font-size:10.8px;font-weight:600;fill:#93C5FD}
+.c{font-size:10.8px;font-weight:400;fill:#8DA3BD}
+.lg{font-size:11px;font-weight:500;fill:#CBD5E1}
+.hl{paint-order:stroke;stroke:#0B111A;stroke-width:4px;stroke-linejoin:round}
+.tc{text-anchor:middle}
+.te{text-anchor:end}
+.ff{fill:url(#fov-cone)}
+.fv{fill:none;stroke:#38BDF8;stroke-width:1.2;opacity:.75}
+.fa{fill:none;stroke:#7DD3FC;stroke-width:.9;stroke-dasharray:3 2;opacity:.55}
+.fr{fill:none;stroke:#60A5FA;stroke-width:.7;stroke-dasharray:3 4;opacity:.24}
+.pk{fill:#0F223B;stroke:#38BDF8}
+.pt{fill:#0D2729;stroke:#2DD4BF}
+.pa{fill:#271C0D;stroke:#F59E0B}
+</style>
+<pattern id="cad-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#192334" stroke-width=".9"/></pattern>
+<pattern id="wall-solid" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#222D3D"/><path d="M0 8L8 0" stroke="#36465E" stroke-width="1.5"/></pattern>
+<pattern id="wall-wood" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#2A1A12"/><path d="M0 8L8 0" stroke="#523221" stroke-width="1.6"/></pattern>
+<filter id="sh-soft"><feDropShadow dy="3" stdDeviation="3" flood-opacity=".55"/></filter>
+<filter id="blur-glow" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="5"/></filter>
+<linearGradient id="fov-cone" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#38BDF8" stop-opacity=".34"/><stop offset=".7" stop-color="#38BDF8" stop-opacity=".12"/><stop offset="1" stop-color="#38BDF8" stop-opacity=".02"/></linearGradient>
+<radialGradient id="light-warm"><stop offset="0" stop-color="#FDE68A" stop-opacity=".44"/><stop offset="1" stop-color="#F59E0B" stop-opacity="0"/></radialGradient>
+<linearGradient id="beam-local" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#BAE6FD" stop-opacity=".38"/><stop offset="1" stop-color="#38BDF8" stop-opacity="0"/></linearGradient>
+<marker id="m-a" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#2DD4BF"/></marker>
+<marker id="m-b" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#38BDF8"/></marker>
+<marker id="m-g" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#C084FC"/></marker>
+<marker id="m-c" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#60A5FA"/></marker>
+<path id="sh" d="M-15 2C-15-6-8-9 0-9S15-6 15 2 9 9.5 0 8.5-15 7.5-15 2Z"/>
+<g id="ac"><use href="#sh" stroke="currentColor" stroke-width="1.6"/><path d="M0-16.5L-4.5-9.5H4.5Z" fill="currentColor"/><circle cy="-1.2" r="5.5" fill="#E2E8F0" stroke="currentColor" stroke-width="1.2"/><circle cx="-1.4" cy="-2.6" r="2" fill="#FFF" opacity=".68"/></g>
+<g id="cam-rig" stroke="#7DD3FC" filter="url(#sh-soft)">
+<rect x="-6.5" y="-4.5" width="13" height="16.5" rx="2.2" fill="#1E3A8A" stroke-width="1.2"/>
+<rect x="-4.5" y="11" width="9" height="2.5" rx="1" fill="#0F172A" stroke="#60A5FA" stroke-width=".8"/>
+<path d="M0 8V-1" stroke="#93C5FD" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="-3.8" y="-8.5" width="7.6" height="4" fill="#0F172A" stroke-width=".9"/>
+<polygon points="-4.5,-8.5 -7.2,-14 7.2,-14 4.5,-8.5" fill="#172554" stroke-width="1.1"/>
+<path d="M-4.5-12.5H4.5" stroke="#BAE6FD" opacity=".8"/>
+</g>
+<symbol id="actor-a"><use href="#ac" fill="#0F766E" color="#5EEAD4" filter="url(#sh-soft)"/></symbol>
+<symbol id="actor-b"><use href="#ac" fill="#92400E" color="#FCD34D" filter="url(#sh-soft)"/></symbol>
+<symbol id="actor-ghost"><g opacity=".48" stroke="#94A3B8"><use href="#sh" fill="#0F172A" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M0-14L-3.5-8.5H3.5Z" fill="#94A3B8" stroke="none"/><circle cy="-1.5" r="4.4" fill="none"/></g></symbol>
+<!-- 9:16实算视锥(R=44/90)。扩展24mm:±17.1,-40.5/±35,-82.9 -->
+<symbol id="cam-35"><path class="ff" d="M0 0L-12.2-42.3A44 44 0 0 1 12.2-42.3Z"/><path class="fv" d="M-12.2-42.3L0 0 12.2-42.3"/><path class="fa" d="M-12.2-42.3A44 44 0 0 1 12.2-42.3"/><path class="fr" d="M-12.2-42.3L-25-86.5M12.2-42.3L25-86.5"/><use href="#cam-rig"/></symbol>
+<symbol id="cam-50"><path class="ff" d="M0 0L-8.7-43.1A44 44 0 0 1 8.7-43.1Z"/><path class="fv" d="M-8.7-43.1L0 0 8.7-43.1"/><path class="fa" d="M-8.7-43.1A44 44 0 0 1 8.7-43.1"/><path class="fr" d="M-8.7-43.1L-17.9-88.2M8.7-43.1L17.9-88.2"/><use href="#cam-rig"/></symbol>
+<symbol id="cam-85"><path class="ff" d="M0 0L-5.2-43.7A44 44 0 0 1 5.2-43.7Z"/><path class="fv" d="M-5.2-43.7L0 0 5.2-43.7"/><path class="fa" d="M-5.2-43.7A44 44 0 0 1 5.2-43.7"/><path class="fr" d="M-5.2-43.7L-10.6-89.4M5.2-43.7L10.6-89.4"/><use href="#cam-rig"/></symbol>
+<symbol id="compass"><circle r="15" fill="#121B29" stroke="#334155"/><path d="M0-11L-4 3 0 0 4 3Z" fill="#38BDF8"/><path d="M0 11L-3 2 0 4 3 2Z" fill="#475569"/></symbol>
+</defs>
+<rect width="1440" height="860" fill="#0B1018"/>
+<text x="28" y="38" class="h1">雨夜书房 · 俯视光影调度图</text>
+<text x="28" y="59" class="sub">9:16竖置全画幅(20.25×36mm)实算张角 | 12s·3镜 · 0°=-Y · 180°轴</text>
+<use href="#compass" transform="translate(1248,46)"/>
+<text x="1248" y="27" class="ls tc hl">N</text>
+<path d="M1296 52H1396M1296 47V57M1346 49V55M1396 47V57" fill="none" stroke="#94A3B8" stroke-width="1.6"/>
+<text x="1346" y="40" class="ls tc hl">100px = 2m</text>
+<rect x="28" y="76" width="966" height="716" rx="7" fill="#101824" stroke="#243247"/>
+<rect x="29" y="110" width="964" height="681" fill="url(#cad-grid)"/>
+<rect x="29" y="77" width="964" height="33" rx="6" fill="#162133"/>
+<rect x="40" y="83" width="64" height="20" rx="4" fill="#38BDF8"/>
+<text x="72" y="97" class="mn tc" fill="#0B111A">单场平面</text>
+<text x="114" y="98" class="sec">书房 10×7.2m(500×360px)</text>
+<path d="M264 142H764M264 137V147M764 137V147M806 248V608M801 248H811M801 608H811" fill="none" stroke="#475569"/>
+<path d="M374 168h280v64H374ZM108 244h140v380H108Z" fill="#0D1522" stroke="#22324A" stroke-dasharray="4 3"/>
+<g class="ls tc hl"><text x="514" y="135">10m(500px)</text><text x="514" y="192" fill="#7DD3FC">露台冷蓝光</text><text x="514" y="220">落地雨窗(5.6m)</text><text x="178" y="392">外走廊</text><text x="178" y="520">木门</text></g>
+<text x="818" y="432" class="ls hl">7.2m(360px)</text>
+<g transform="translate(264,248)">
+<rect width="500" height="360" fill="#131C2B"/>
+<path d="M0 0h500v11H0ZM0 349h500v11H0ZM0 11h11v338H0ZM489 11h11v338h-11Z" fill="#000" opacity=".26"/>
+<g filter="url(#blur-glow)"><polygon points="-132,0 132,0 164,-195 -164,-195" fill="url(#beam-local)" transform="translate(250,0) rotate(180)"/><circle cx="264" cy="106" r="76" fill="url(#light-warm)"/></g>
+<path d="M-16-16h126v16H-16ZM390-16h126v16H390ZM-16 360h532v16H-16Z" fill="url(#wall-solid)" stroke="#475569"/>
+<rect x="110" y="-12" width="280" height="8" fill="#1E3A5F" stroke="#7DD3FC"/>
+<path d="M500-16h16v392h-16ZM-16-16h16v254h-16ZM-16 298h16v78h-16Z" fill="url(#wall-wood)" stroke="#6B442E"/>
+<path d="M0 238L42 266" stroke="#A16207" stroke-width="4" stroke-linecap="round"/>
+<path d="M42 266A52 52 0 0 1 0 298" fill="none" stroke="#94A3B8" stroke-dasharray="3 2" opacity=".65"/>
+<rect x="476" y="52" width="24" height="168" rx="2" fill="#2C1D14" stroke="#6B442E"/>
+<rect x="224" y="86" width="52" height="76" rx="4" fill="#2A1E17" stroke="#78533B" filter="url(#sh-soft)"/>
+<rect x="240" y="116" width="20" height="16" fill="#E2E8F0" stroke="#94A3B8"/>
+<circle cx="264" cy="106" r="5.5" fill="#FDE68A" stroke="#F59E0B" stroke-width="1.5"/>
+<g class="ls tc hl"><text x="488" y="42">书柜</text><text x="216" y="68">长桌·档案</text><text x="284" y="68" fill="#FCD34D">暖台灯</text></g>
+<path d="M22 124H468" stroke="#FB923C" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="68" y="114" class="ax tc hl">180°轴</text>
+<g stroke="#C084FC" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#m-g)"><path d="M224 124H246"/><path d="M276 124H254"/></g>
+<use href="#actor-ghost" transform="translate(60,280) rotate(45)"/>
+<text x="60" y="308" class="ls tc hl">乙起位</text>
+<path d="M74 268Q186 260 202 146" fill="none" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#m-b)"/>
+<use href="#actor-b" transform="translate(208,124) rotate(90)"/><text x="176" y="98" class="lb tc hl">角色乙</text>
+<use href="#actor-a" transform="translate(292,124) rotate(270)"/><text x="324" y="98" class="lb tc hl">角色甲</text>
+<use href="#cam-35" transform="translate(250,330)"/>
+<path d="M250 278V248" stroke="#60A5FA" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m-c)"/>
+<rect x="276" y="320" width="82" height="19" rx="4" class="pk"/><text x="317" y="333" class="mn tc">S01 · 35mm</text>
+<use href="#cam-50" transform="translate(158,158) rotate(73.5)"/>
+<rect x="48" y="148" width="82" height="19" rx="4" class="pt"/><text x="89" y="161" class="mn tc" fill="#CCFBF1">S02 · 50mm</text>
+<use href="#cam-85" transform="translate(248,212) rotate(335.6)"/>
+<rect x="276" y="202" width="82" height="19" rx="4" class="pa"/><text x="317" y="215" class="mn tc" fill="#FEF3C7">S03 · 85mm</text>
+<text x="250" y="424" class="ax tc hl">▲ 南侧180°安全区(乙左甲右)</text>
+</g>
+<rect x="1010" y="76" width="402" height="716" rx="7" fill="#0D131E" stroke="#223044"/>
+<rect x="1011" y="77" width="400" height="33" rx="6" fill="#141D2D"/>
+<g transform="translate(1032,0)">
+<text x="-6" y="98" class="sec">U-01 镜号与导演调度</text>
+<text x="364" y="97" class="mn te" fill="#7DD3FC">12s·3镜</text>
+<rect x="-12" y="120" width="382" height="24" rx="3" fill="#121B2A"/><rect x="-12" y="120" width="3" height="24" fill="#38BDF8"/>
+<text y="136" class="sh">雨夜书房 · 同侧正反打</text>
+<text x="362" y="136" class="mn te" fill="#94A3B8">0–12.0s</text>
+<g stroke-width="2" opacity=".48" stroke-linecap="round"><path d="M-10 162V288" stroke="#38BDF8"/><path d="M-10 314V440" stroke="#2DD4BF"/><path d="M-10 466V592" stroke="#F59E0B"/></g>
+<path d="M-2 298H364M-2 450H364" stroke="#1B273A"/>
+<rect y="162" width="34" height="18" rx="3" class="pk"/>
+<rect y="314" width="34" height="18" rx="3" class="pt"/>
+<rect y="466" width="34" height="18" rx="3" class="pa"/>
+<g class="mn tc"><text x="17" y="175">S01</text><text x="17" y="327" fill="#CCFBF1">S02</text><text x="17" y="479" fill="#FEF3C7">S03</text></g>
+<g class="sh"><text x="42" y="175">全景缓推 35mm F2.8</text><text x="42" y="327">过肩中景 50mm F2.4</text><text x="42" y="479">反打近景 85mm F2.0</text></g>
+<rect x="162" y="315" width="58" height="16" rx="3" fill="#0F2A2B" stroke="#1F6E6A"/>
+<text x="191" y="326" class="cp tc">过肩·声桥</text>
+<rect x="162" y="467" width="52" height="16" rx="3" fill="#291E10" stroke="#8A5A16"/>
+<text x="188" y="478" class="cp tc" fill="#FCD34D">无声长驻</text>
+<g class="mn te" fill="#94A3B8"><text x="364" y="175">0–5.5s (5.5s)</text><text x="364" y="327">5.5–8.0s (2.5s)</text><text x="364" y="479">8.0–12.0s (4.0s)</text></g>
+<g class="a1"><text y="203">乙入厅绕至桌西停步，与甲隔桌对峙，</text><text y="355">前景左缘带乙右肩，焦落甲与档案；</text><text y="507">85mm压北侧冷雨窗，乙垂眸瞥档案后</text></g>
+<g class="a2"><text y="223">冷雨窗与暖台灯建起冷暖光比格局。</text><text y="375">甲推档案半寸压声开口，远侧暖光塑形。</text><text y="527">抬眼直视画右，无声长驻收颌反压。</text></g>
+<g class="ch">
+<text y="247">机位<tspan class="c"> 南中轴平拍(4.1m) · 缓推0.6m收紧</tspan></text>
+<text y="266">落焦<tspan class="c"> 两人与长桌档案 | 停步落定切S02</tspan></text>
+<text y="399">机位<tspan class="c"> 乙右肩后定机(距甲2.8m) · 守180°轴</tspan></text>
+<text y="418">落焦<tspan class="c"> 甲眼与推手 | 纸页摩擦声桥切S03</tspan></text>
+<text y="551">机位<tspan class="c"> 桌南偏东定机(距乙1.9m) · 无肩遮挡</tspan></text>
+<text y="570">落焦<tspan class="c"> 乙冷光眼神 | 静默长驻收尾交接</tspan></text>
+</g>
+<rect x="-12" y="618" width="382" height="160" rx="5" fill="#111927" stroke="#223146"/>
+<text y="641" class="sh">空间与光影节奏速览</text>
+<path d="M0 650H358" stroke="#1E2C40"/>
+<g class="lg" fill="#7DD3FC">
+<text y="679">光影结构<tspan class="c"> 北窗冷蓝(乙背/侧) × 暖灯(甲远侧)</tspan></text>
+<text y="714">轴线守恒<tspan class="c"> 三机守南区，乙左甲右视线锁</tspan></text>
+<text y="749">节奏落差<tspan class="c"> 5.5s慢建场 → 2.5s快压 → 4.0s静驻</tspan></text>
+</g>
+</g>
+<rect x="28" y="804" width="1384" height="40" rx="6" fill="#0F1622" stroke="#243247"/>
+<g transform="translate(52,824)">
+<ellipse rx="8" ry="5" fill="#0F766E" stroke="#5EEAD4"/>
+<ellipse cx="70" rx="8" ry="5" fill="#0F172A" stroke="#94A3B8" stroke-dasharray="2.5 2"/>
+<path d="M138 0h28" stroke="#2DD4BF" stroke-width="2" marker-end="url(#m-a)"/>
+<path d="M224 0h28" stroke="#C084FC" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#m-g)"/>
+<path d="M310 0h32" stroke="#FB923C" stroke-width="2" stroke-dasharray="6 4"/>
+<path class="ff" d="M428 0L445-7V7Z"/><path class="fv" d="M445-7L428 0 445 7"/><path class="fa" d="M445-7A18 18 0 0 1 445 7"/><rect x="418" y="-5" width="11" height="10" rx="1.8" fill="#1E3A8A" stroke="#7DD3FC"/>
+<path d="M546 0h28" stroke="#60A5FA" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m-c)"/>
+<rect x="632" y="-6" width="16" height="12" rx="2" fill="url(#light-warm)" stroke="#F59E0B"/>
+<g class="lg"><text x="14" y="4">实位</text><text x="84" y="4">起位</text><text x="174" y="4">动线</text><text x="260" y="4">视线</text><text x="350" y="4">180°轴</text><text x="454" y="4">机位与9:16视锥</text><text x="582" y="4">运镜</text><text x="656" y="4">实景光影</text></g>
+<text x="1344" y="4" class="sub te">色标与左图机位对应</text>
+</g>
+</svg>

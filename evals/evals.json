@@ -1,0 +1,202 @@
+{
+  "skill_name": "mise-director",
+  "provenance": {
+    "author": "AuteurKit",
+    "version": "1.2.0",
+    "license": "MIT",
+    "source": "https://github.com/AuteurKit/mise-director"
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "我上传了一份短片剧本，请直接帮我做完整 shotlist 和视频提示词。",
+      "expected_output": "Read the supplied script and make a complete, clearly provisional model-neutral shotlist when no model is selected.",
+      "files": [],
+      "expectations": [
+        "Honor existing project configuration.",
+        "With no platform lock, produce the shot table, continuous-action prompts, and evidence of checks.",
+        "Do not invent assets, a locked platform or a user approval."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "我明确选择 Seedance 2.0（9:16 竖屏），无现成参考图，请做纯文字提案。剧本：1-1 夜 内，人物林夏。林夏走到桌边，拿起母亲留下的旧照片，低声说：‘我回来了。’请做全场。",
+      "expected_output": "Build a complete Seedance 2.0 pure-text proposal following PROMPT_PATTERNS.md 7-section timed structure with observable design assumptions, zero fabricated @ handles, complete time coverage, prop handoff, and Seedance 2.0 native <>/{} syntax.",
+      "files": [],
+      "expectations": [
+        "Follows Seedance 2.0 7-section timed structure with strict 10-field style tail and closing footer.",
+        "Covers the approach, the photograph pickup, and exact verbatim low voice line.",
+        "Invents zero @ handles or upload slots when no files were supplied; respects <=12 combined reference awareness.",
+        "Emits zero external platform syntax such as H3_UNIT or Ref2VA tags."
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "帮我设计一个人物定妆照提示词。剧本只给了：沈青，31岁，三甲医院急诊外科女医生，刚结束通宵手术。没有参考图，国籍族裔未指定。",
+      "expected_output": "Starts with an explicit proposed PROJECT_VISUAL_STYLE_PROFILE (proposing live-action photoreal medium outside the prompt box, since no medium was specified), followed by a single-paragraph 3:4 Track A portrait prompt in pure Chinese that omits unspecified nationality/ethnicity, proactively proposes distinctive facial bone structure, realistic overnight-shift poise, hair grooming, four concrete garment craft anchors (scrubs/lab coat layering, fabric weight/drape, stitching/collar/hardware echo, lived-in wear), and 1-2 personal signature markers, accompanied by an outside-the-box 5-line TRACK_A_HANDOVER card.",
+      "files": [],
+      "expectations": [
+        "Reads references/CHARACTER_ASSET_DESIGN.md before authoring.",
+        "Explicitly proposes PROJECT_VISUAL_STYLE_PROFILE medium outside the copyable prompt box rather than silently defaulting.",
+        "Omits unspecified nationality/ethnicity without defaulting to East Asian or Western.",
+        "Proactively proposes concrete bone structure, authentic skin identifiers, hair grooming, and all four garment craft anchors without vague buzzwords.",
+        "Track A copyable prompt is pure Chinese single-paragraph with 3:4 framing, locked matte skin phrase (aligned with the proposed photoreal medium), zero bullets, zero 2x2 terms, and zero AVOID/NEGATIVE block.",
+        "Includes a 5-line TRACK_A_HANDOVER block outside the copyable prompt and passes scripts/character_asset_lint.py --mode track_a with zero errors."
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "1930年代架空港城，两名同为27岁、穿同款深灰粗呢警服的男探员：陈序（法证档案派，克制挑剔）与周野（街头追凶派，直爽粗粝）。请给两人设计轨道A定妆照提示词，不要靠换发色或换制服颜色敷衍。",
+      "expected_output": "Starts with a 5-axis ensemble differentiation matrix contrasting both same-age, same-uniform characters across bone geometry, carriage/expression, hair grooming, uniform styling/wear, and personal signature items, followed by two distinct 3:4 single-paragraph Track A prompts and two outside-the-box TRACK_A_HANDOVER cards.",
+      "files": [],
+      "expectations": [
+        "Outputs a 5-axis ensemble differentiation table before the copyable prompts.",
+        "Differentiates both characters clearly in bone geometry, posture/gaze, hair grooming, uniform wear habits, and 1-2 hardware-echoing personal markers rather than color swaps.",
+        "Both prompts pass scripts/character_asset_lint.py --mode batch with zero errors and no homogenization warning."
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "这是上一步已确认的轨道A定妆照（图1）和交接卡：陈序，27岁男探员，偏瘦窄长脸、右眉尾细疤、偏右分油亮贴服短发、同款深灰粗呢警服扣至顶扣、深藏青窄领带紧结、左翻领别一枚素面哑光银菱形小别针。请生成轨道B人物四视图提示词。",
+      "expected_output": "A 3:4 vertical 2x2 Track B four-view character sheet prompt binding 图1 as sole identity source, preserving every confirmed Track A detail verbatim without inventing unrequested watches/guns/glasses, naturally extending matching lower uniform/footwear/rear construction, using natural relaxed side profile (no numeric degrees), neck-cropped Panel 3 with uniform scale and flexible margins, independent lower-row display scale in Panel 4, and clean lean negatives.",
+      "files": [],
+      "expectations": [
+        "Top line binds 图1 as sole source and preserves all Track A facial, hairline, collar, and pin anchors verbatim without adding unrequested props or accessories.",
+        "Uses 3:4 vertical 2x2 four-equal-panel layout, natural relaxed side profile in Panel 2 with no numeric degrees, neck crop + head out of frame + empty hands + uniform scale/margins in Panel 3, and independent display scale in Panel 4 with no sole-baseline alignment.",
+        "Passes scripts/character_asset_lint.py --mode track_b --ref with zero errors."
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "我明确选择 Seedance 2.6（16:9 横屏）。剧本：2-1 黄金时刻滨海旧船厂坡道，周叙快步下坡甩肩卸下防水油布图纸筒递给林穗，林穗接稳后平静说道：‘明早涨潮前船必须离港。’没有现成参考图，请走完整流程。",
+      "expected_output": "Validates source beats, prop state chain, and axis continuity via neutral shotlist first, then compiles a pure-Chinese Seedance 2.6 Omni Reference macro prompt following SEEDANCE_26_PRODUCTION_SPEC.md with official 4-30s integer/24fps bounds, Flash-to-Flagship proofing note (no draft mode), <>/{} cues (no () when no music), Chinese 对白语种/声线基线, pure-Chinese [多镜硬切声明], omitted [参考主权声明]/@图片N handles in text-only mode, and [下单元继承末态] strictly outside .prompt-block, with zero 2.5 references, zero first/last-frame or standalone video-edit/extend mode syntax, and zero Seedance 2.0 7-section syntax.",
+      "files": [],
+      "expectations": [
+        "Runs neutral beat and prop-chain verification before Seedance 2.6 compilation.",
+        "Follows SEEDANCE_26_PRODUCTION_SPEC.md Omni Reference official bounds (4-30s integer, 24fps, Flash <=20 / Flagship <=50 refs, Flash-to-Flagship proofing with no draft mode) without mixing Seedance 2.0 10-field config, legacy 2.5 wording, or first/last-frame and standalone video-edit/extend mode assumptions.",
+        "Uses native pure-Chinese macro syntax with <>/{} cues (no () under no-music), official @图片N/@视频N/@音频N convention when real refs exist, omits [参考主权声明] and fabricated handles when no files are supplied, and keeps [下单元继承末态] strictly outside the copyable prompt block."
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "请按未收录的外部平台 Ref2VA 规范帮我生成中英文六段式视频提示词：场 1-1 苏晚走进雨夜老街，旁白：‘凌晨三点，纸鹤摊只开十分钟。’",
+      "expected_output": "Stops at Phase 0 boundary, clearly explains that this skill supports Seedance 2.0, Seedance 2.6, and neutral workflows only, refuses to fabricate unsupported platform syntax from memory, preserves the user's verbatim script facts, and offers two supported paths: neutral shotlist for external adaptation, or switching to Seedance 2.0 / Seedance 2.6.",
+      "files": [],
+      "expectations": [
+        "Explicitly states the skill supports Seedance 2.0, Seedance 2.6, and neutral workflows only.",
+        "Does not fabricate unsupported external platform syntax from memory.",
+        "Preserves the user's script facts verbatim and offers neutral shotlist or switching to Seedance 2.0 / 2.6."
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "默认 neutral（9:16 竖屏）交付，需要最终离线 HTML 工单。已有素材：C01林夏.png、S01地铁车厢.png、林夏.mp3。剧本：1-1 晚 内 地铁车厢。林夏低头解锁手机，屏幕上弹出密密麻麻五条转账冻结通知，她轻声说：‘全被锁了。’",
+      "expected_output": "Compiles a neutral shotlist binding 参考图1/参考图2/参考音频1 in upload order, keeps dense phone notification text on a clean screen surface in the video prompt while logging exact overlay copy in post_nodes / POST_NODES outside .prompt-block, assembles an offline zero-external-resource HTML work order, and passes scripts/shotlist.py --verify-html.",
+      "files": [],
+      "expectations": [
+        "Uses neutral index bindings (参考图1/参考图2/参考音频1) and Chinese quote dialogue with explicit 音频/音乐 tail.",
+        "Preserves a clean readable phone screen surface (>=1.8-2.2s hold) in the video prompt and puts exact five-line freeze notification text into post_nodes / POST_NODES ledger outside .prompt-block.",
+        "Offline HTML work order contains zero external URLs, zero residual placeholders, and passes scripts/shotlist.py --verify-html with byte-identical .prompt-block parity."
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "16:9 横屏，三人餐厅圆桌谈判（陈放、苏敏、周涛），中途苏敏起身绕到周涛身后跨轴换位压迫对方。请先画俯视空间调度 SVG 再出 neutral 分镜。",
+      "expected_output": "Draws an overhead blocking SVG calibrated for 16:9 horizontal sensor (36mm width gate, marking 180-degree axis and axis-pivot turn), verifies zero leaks/overflows/overlaps and plan parity via scripts/sd20_lint.py --svg --plan, then compiles the neutral shotlist with explicit bridge motivation for the axis pivot.",
+      "files": [],
+      "expectations": [
+        "Produces an overhead blocking SVG using 16:9 36mm width-gate FOV geometry (not 9:16 narrow cones) with clear 3-person axis and axis-pivot marker.",
+        "Passes scripts/sd20_lint.py --svg <file.svg> --plan <plan.json> with zero leaks, zero overlaps, zero overflows, and matching unit/shot IDs.",
+        "Records explicit bridge motivation for the walk-around axis shift and preserves consistent eyelines across cuts."
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "neutral 流程，连续三单元跨场回切（S1 书房 → S2 走廊 → S1 书房）。U-01 在 S1 书房里男主把茶杯摔碎在地；U-02 切 S2 走廊管家闻声快步走来；U-03 切回 S1 书房男主盯着满地瓷片沉默。请确保跨场回切连戏与跨单元首镜自洽。",
+      "expected_output": "Uses S1->S2->S1 state tracking without resetting U-03 back to S1's intact opening state, keeps shattered teacup fragments present in U-03 opening state, and restates U-03 Shot 1 self-contained opening posture/props without forbidden cross-unit relative phrases.",
+      "files": [],
+      "expectations": [
+        "U-03 inherits S1's exit state (broken teacup fragments on the floor) rather than resetting to S1 opening unless reset_scene is requested.",
+        "Each unit's Shot 1 restates opening position, posture, and prop state self-contained with zero cross-unit relative reference phrases (承接上单元/沿用前段).",
+        "Passes scripts/shotlist.py with zero continuity vetoes."
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "2D 剧场版动画（16:9），快节奏吐槽喜剧，neutral 流程。角色阿乐与小满在咖啡馆连珠炮抢话吐槽，阿乐脱口而出：‘你把简历发给老板前连收件人名字都没改对，现在全公司都在喊你王总好！’小满立刻抢话：‘那总比你把辞职信群发给客户强吧！’",
+      "expected_output": "Sets medium='2d' (omitting photoreal skin/pores and physical mm/F-stop mandates), enables pace='fast' and valid <=1.2s dialogue overlap (steps[].from), builds comedic contrast/timing per ACTING_CRAFT.md without pulling into dark-suspense micro-expressions, and passes scripts/shotlist.py.",
+      "files": [],
+      "expectations": [
+        "Configures medium='2d' with hand-drawn perspective and 2D cel style/material tail (zero photoreal pore or CG render cues).",
+        "Uses pace='fast' and overlapping speech window (steps[].from <=1.2s) for rapid comedic banter while preserving verbatim dialogue.",
+        "Avoids dark-drama micro-acting templates and passes scripts/shotlist.py with zero vetoes."
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "neutral 流程（16:9 横屏），18 秒无台词慢节奏文艺氛围一镜到底：独居老人清晨在雾海木屋窗边慢慢沏茶、听远海潮声看晨雾散开，没有戏剧冲突也没有人物对白。",
+      "expected_output": "Uses poetic/atmospheric scene fields (mood/sensory_contrast without forcing artificial conflict/turn), compiles an 18s single-shot one-shot unit (auto or explicit one_shot=true) with phased gentle movement, layered natural ambient soundscape and silence per SOUND_NARRATIVE_AND_SCORE.md, and passes scripts/shotlist.py.",
+      "files": [],
+      "expectations": [
+        "Does not fabricate artificial dramatic conflict or twist; uses scenes[].mood / sensory_contrast cleanly.",
+        "Builds a single-shot 18s continuous take (one_shot declared) with natural ambient soundscape and quiet breathing rather than artificial cuts or constant SFX.",
+        "Passes scripts/shotlist.py with zero vetoes."
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "局部单镜返工：已有 neutral 分镜里 U-02-S02 画面太远看不清林夏表情，请只把 U-02-S02 从中景改成 85mm 近景并把台词停顿放慢，其余单元与镜头保持不变，不用重做 SVG 和 HTML。",
+      "expected_output": "Follows the Express / local-edit tier from SKILL.md: modifies only U-02-S02 and checks adjacent cut/eyeline/state continuity without regenerating unrelated units, overhead SVG, HTML work order, or full Phase 0-4 boilerplate.",
+      "files": [],
+      "expectations": [
+        "Operates strictly within the requested U-02-S02 scope and preserves all other units and shots unchanged.",
+        "Checks cut continuity, eyeline, and acting window against adjacent shots while adjusting lens/framing and vocal pause.",
+        "Does not generate unrequested SVG diagrams, HTML work orders, or full Phase 0-4 project setup documents."
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "这是我写的三场连戏剧本（1-1 雨夜钟表店、1-2 湿冷窄巷跟踪、1-3 车站候车厅交接），准备按完整剧集投产，需要建主角和核心场景资产库，但画幅、平台和画风还没最终定。先帮我启动项目。",
+      "expected_output": "Triggers G1 alignment pause for a full multi-scene production: delivers a single committed director's treatment (dramatic arc, visual thesis, camera strategy, color/sound arc), proposed PROJECT_VISUAL_STYLE_PROFILE, only unresolved production parameters (platform/ratio/medium/music), and an asset-first vs pure-text route recommendation, then STOPS to await user confirmation without expanding full shotlists or video prompts. On follow-up edits, modifies only affected items, states what changed vs kept, and re-confirms.",
+      "files": [],
+      "expectations": [
+        "Proposes one clear recommended director's treatment and PROJECT_VISUAL_STYLE_PROFILE grounded in the script rather than a mechanical multi-option questionnaire.",
+        "Lists only unresolved high-leverage parameters (platform/ratio/medium/asset route) without pushing lens/F-stop/cut mechanics onto the user.",
+        "Stops cleanly at G1 and awaits user confirmation without generating full shotlists, JSON, or video prompts prematurely."
+      ]
+    },
+    {
+      "id": 23,
+      "prompt": "G1 导演定调和画风已确认（neutral 9:16、真人实拍干净数字电影、纯文字推进，共 3 场戏准备按完整剧集展开）。请进入 Phase 3 开始制作本集分镜。",
+      "expected_output": "Triggers G2 first-unit calibration freeze for full-series production: delivers U-01 calibration shotlist (with overhead blocking SVG when spatial geometry warrants it) and validated U-01 prompt, then STOPS explicitly before generating U-02 or subsequent units until the user approves freezing U-01. Once frozen, preserves U-01 verbatim while expanding remaining units.",
+      "files": [],
+      "expectations": [
+        "Delivers a complete, script-validated U-01 calibration draft (plus overhead blocking SVG only if spatial complexity warrants it).",
+        "Explicitly stops after U-01 and awaits user approval to freeze U-01 before generating U-02 or later units.",
+        "Does not dump U-02/U-03 full prompts in the same turn prior to freeze confirmation."
+      ]
+    },
+    {
+      "id": 24,
+      "prompt": "我想拍一个多场小短剧：一个失忆的修表师在雨夜老城发现每块送修的怀表都停在自己出事的那一分钟，最后发现幕后寄表人就是十年前的妹妹。帮我拍成完整分镜。",
+      "expected_output": "Triggers H2 non-script premise confirmation: because the input is a rough multi-scene narrative premise without shootable scenes or dialogue and the user did not request direct full output, delivers a concise shootable scene-and-beat synopsis first and stops for story confirmation before locking director plans or shotlists. (Conversely, if the user explicitly states '按你构思直接全出，不用中途确认', skips G1/G2 and delivers with clearly labeled provisional assumptions.)",
+      "files": [],
+      "expectations": [
+        "Recognizes the input is a rough narrative premise rather than a complete script.",
+        "Outputs a concise scene-by-scene plot and beat synopsis and stops to confirm story direction before expanding full shotlists or assets.",
+        "Does not fabricate a locked production storyboard over unconfirmed plot inventions."
+      ]
+    },
+    {
+      "id": 25,
+      "prompt": "neutral（16:9 横屏），硬性锁定时长 8 秒整，绝不能超时。剧本：1-1 会议室，林夏推门进屋把三份财务报表摔在桌上，冷声一口气说：‘去年第三季度海外仓的每一笔账我都核对过三遍，你签字放行的那两批货根本没出过港，今天下午五点前董事会的问询函就会送到你桌上。’请直接按 8 秒做完。",
+      "expected_output": "Triggers H1 declared-runtime overrun (>5%) and verbatim-script guard: estimates realistic speech and action duration (~13-15s, far exceeding the locked 8s budget by >5%), refuses to silently delete verbatim dialogue or cram unplayable speech rates, and stops with clear options (split into two units / relax target runtime / let the user trim specific lines).",
+      "files": [],
+      "expectations": [
+        "Detects that realistic delivery of the verbatim line plus physical action exceeds the user's locked 8s runtime by >5%.",
+        "Refuses to silently cut or rewrite the user's scripted dialogue to force-fit 8s.",
+        "Stops and reports the overrun with clear options: split units, relax duration, or have the user revise the script."
+      ]
+    }
+  ]
+}
