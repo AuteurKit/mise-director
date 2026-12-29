@@ -35,12 +35,12 @@
 | **多视角**：直接生成一套角色三视图，常出现脸型飘移或正面全身格脸崩 | 采用**双轨锁定**：先输出纯单一语言单段 `3:4` 单人定妆照提示词；你用外部生图模型出图验收为 `图1` 后，再沿用 `图1` 扩展 `3:4` 2×2 四视图设定卡，正面全身格默认从下巴下方裁去头脸（防下游视频模型串脸，亦可选全身审稿版），并自动完成格式与一致性预检。 |
 | **场景 & 道具**：画一张氛围精美的壁纸，镜头一转无处放人、道具变形 | 场景按空间形态定视角（室内 3/4 微俯、狭长车厢回平视），保持空镜无人并留出人物走位净空，可同源派生 180° 正反打视角；核心道具按器物比例选俯角，剧情中的破损或污渍一律从定稿母版单幅派生，确保跨镜不穿帮。 |
 
-![角色双轨设定实测：Track A 定妆照 → Track B 3:4 四视图一致性（由 mise-director 提示词经 GPT Image 25 实测生成）](https://raw.githubusercontent.com/AuteurKit/mise-director/docs-assets/preview-asset-consistency.jpg)
+![角色双轨设定实测：Track A 定妆照 → Track B 3:4 四视图一致性（由 mise-director 提示词经 GPT Image 2.5 实测生成）](https://raw.githubusercontent.com/AuteurKit/mise-director/docs-assets/preview-asset-consistency.jpg)
 
-> *上图由 `mise-director` 提示词经外部生图模型（GPT Image 25）实测生成：从定妆照延展至四视图时，骨相雀斑、波浪发缝、领结、左襟黄铜徽章、侧/背面复古发夹及正面全身格无头裁切均严格守恒。*
+> *上图由 `mise-director` 提示词经外部生图模型（GPT Image 2.5）实测生成：从定妆照延展至四视图时，骨相雀斑、波浪发缝、领结、左襟黄铜徽章、侧/背面复古发夹及正面全身格无头裁切均严格守恒。*
 
 <details>
-<summary>展开查看同套视觉定调下的场景母版实测图（16:9 宏观外景空镜 · GPT Image 25 生成）</summary>
+<summary>展开查看同套视觉定调下的场景母版实测图（16:9 宏观外景空镜 · GPT Image 2.5 生成）</summary>
 
 ![雨夜悬崖古堡 · 16:9 宏观外景场景母版实测图](https://raw.githubusercontent.com/AuteurKit/mise-director/docs-assets/preview-asset-scene.jpg)
 
