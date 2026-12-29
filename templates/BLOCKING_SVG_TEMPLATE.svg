@@ -9,17 +9,17 @@ symbol{overflow:visible}
 .h1{font-size:21px;font-weight:700;fill:#F8FAFC}
 .sub{font-size:12px;fill:#94A3B8}
 .sec{font-size:13px;font-weight:700;fill:#E2E8F0}
-.mn{font-family:"Cascadia Mono","Consolas","DejaVu Sans Mono",monospace;font-size:10.5px;font-weight:700;fill:#E0F2FE}
+.mn{font-family:"Cascadia Mono","Consolas","DejaVu Sans Mono",monospace;font-size:10.5px;font-weight:700}
 .lb{font-size:12px;font-weight:600;fill:#F1F5F9}
 .ls{font-size:10.5px;font-weight:500;fill:#94A3B8}
 .ax{font-size:11px;font-weight:700;fill:#FB923C}
 .sh{font-size:11.2px;font-weight:600;fill:#CBD5E1}
-.cp{font-size:10px;font-weight:600;fill:#5EEAD4}
+.cp{font-size:10px;font-weight:600}
 .a1{font-size:12.2px;font-weight:500;fill:#F1F5F9}
 .a2{font-size:12px;fill:#D8E2EE}
 .ch{font-size:10.8px;font-weight:600;fill:#93C5FD}
 .c{font-size:10.8px;font-weight:400;fill:#8DA3BD}
-.lg{font-size:11px;font-weight:500;fill:#CBD5E1}
+.lg{font-size:11px;font-weight:500}
 .hl{paint-order:stroke;stroke:#0B111A;stroke-width:4px;stroke-linejoin:round}
 .tc{text-anchor:middle}
 .te{text-anchor:end}
@@ -103,7 +103,7 @@ symbol{overflow:visible}
 <use href="#actor-a" transform="translate(292,124) rotate(270)"/><text x="324" y="98" class="lb tc hl">角色甲</text>
 <use href="#cam-35" transform="translate(250,330)"/>
 <path d="M250 278V248" stroke="#60A5FA" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m-c)"/>
-<rect x="276" y="320" width="82" height="19" rx="4" class="pk"/><text x="317" y="333" class="mn tc">S01 · 35mm</text>
+<rect x="276" y="320" width="82" height="19" rx="4" class="pk"/><text x="317" y="333" class="mn tc" fill="#E0F2FE">S01 · 35mm</text>
 <use href="#cam-50" transform="translate(158,158) rotate(73.5)"/>
 <rect x="48" y="148" width="82" height="19" rx="4" class="pt"/><text x="89" y="161" class="mn tc" fill="#CCFBF1">S02 · 50mm</text>
 <use href="#cam-85" transform="translate(248,212) rotate(335.6)"/>
@@ -123,10 +123,10 @@ symbol{overflow:visible}
 <rect y="162" width="34" height="18" rx="3" class="pk"/>
 <rect y="314" width="34" height="18" rx="3" class="pt"/>
 <rect y="466" width="34" height="18" rx="3" class="pa"/>
-<g class="mn tc"><text x="17" y="175">S01</text><text x="17" y="327" fill="#CCFBF1">S02</text><text x="17" y="479" fill="#FEF3C7">S03</text></g>
+<g class="mn tc" fill="#E0F2FE"><text x="17" y="175">S01</text><text x="17" y="327" fill="#CCFBF1">S02</text><text x="17" y="479" fill="#FEF3C7">S03</text></g>
 <g class="sh"><text x="42" y="175">全景缓推 35mm F2.8</text><text x="42" y="327">过肩中景 50mm F2.4</text><text x="42" y="479">反打近景 85mm F2.0</text></g>
 <rect x="162" y="315" width="58" height="16" rx="3" fill="#0F2A2B" stroke="#1F6E6A"/>
-<text x="191" y="326" class="cp tc">过肩·声桥</text>
+<text x="191" y="326" class="cp tc" fill="#5EEAD4">过肩·声桥</text>
 <rect x="162" y="467" width="52" height="16" rx="3" fill="#291E10" stroke="#8A5A16"/>
 <text x="188" y="478" class="cp tc" fill="#FCD34D">无声长驻</text>
 <g class="mn te" fill="#94A3B8"><text x="364" y="175">0–5.5s (5.5s)</text><text x="364" y="327">5.5–8.0s (2.5s)</text><text x="364" y="479">8.0–12.0s (4.0s)</text></g>
@@ -159,7 +159,7 @@ symbol{overflow:visible}
 <path class="ff" d="M428 0L445-7V7Z"/><path class="fv" d="M445-7L428 0 445 7"/><path class="fa" d="M445-7A18 18 0 0 1 445 7"/><rect x="418" y="-5" width="11" height="10" rx="1.8" fill="#1E3A8A" stroke="#7DD3FC"/>
 <path d="M546 0h28" stroke="#60A5FA" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m-c)"/>
 <rect x="632" y="-6" width="16" height="12" rx="2" fill="url(#light-warm)" stroke="#F59E0B"/>
-<g class="lg"><text x="14" y="4">实位</text><text x="84" y="4">起位</text><text x="174" y="4">动线</text><text x="260" y="4">视线</text><text x="350" y="4">180°轴</text><text x="454" y="4">机位与9:16视锥</text><text x="582" y="4">运镜</text><text x="656" y="4">实景光影</text></g>
+<g class="lg" fill="#CBD5E1"><text x="14" y="4">实位</text><text x="84" y="4">起位</text><text x="174" y="4">动线</text><text x="260" y="4">视线</text><text x="350" y="4">180°轴</text><text x="454" y="4">机位与9:16视锥</text><text x="582" y="4">运镜</text><text x="656" y="4">实景光影</text></g>
 <text x="1344" y="4" class="sub te">色标与左图机位对应</text>
 </g>
 </svg>
