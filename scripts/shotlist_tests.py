@@ -1,6 +1,6 @@
 """Offline checks for the director record and the existing project Markdown."""
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 import contextlib
 import copy
 import html
@@ -3009,7 +3009,7 @@ class RefactorEquivalenceTests(unittest.TestCase):
             self.assertEqual((rc, lint_data["errors"], lint_data["review"]), (0, [], []), lint_data)
 
     def test_provenance_and_attribution_consistency(self):
-        author, version, lic, source = "AuteurKit", "1.2.0", "MIT", "https://github.com/AuteurKit/mise-director"
+        author, version, lic, source = "AuteurKit", "1.2.1", "MIT", "https://github.com/AuteurKit/mise-director"
         canonical = f"mise-director v{version} | Author: {author} | License: {lic} | Source: {source}"
         md_comment = f"<!-- provenance: {canonical} -->"
         code_prov = f"# Provenance: mise-director v{version} | Author: {author} | Source: {source}"
@@ -3078,6 +3078,175 @@ class RefactorEquivalenceTests(unittest.TestCase):
         for pr in prompts:
             for leak in (author, "SPDX", "github.com", "provenance"):
                 self.assertNotIn(leak, pr)
+
+    def test_extract_top_repeated_terms_excludes_multichar_name_substrings(self):
+        sample = ("理查德冷笑抬腕，蒂芙尼惊退半步，黑纹王后棋斜映冷光。" * 10) + ("理查德盯住蒂芙尼，黑纹王后棋稳落掌心。" * 8)
+        terms = [t["term"] for t in sl._extract_top_repeated_terms(sample, exclude_names=("理查德", "蒂芙尼"))]
+        self.assertTrue("黑纹王后棋" in terms and not ({"理查德", "理查", "查德", "蒂芙尼", "蒂芙", "芙尼"} & set(terms)), terms)
+
+        p = _make_plan("neutral")
+        p["assets"].update(
+            理查德={"kind": "image", "file": "C37理查德.png", "role": "配角", "lock": "深灰西装"},
+            蒂芙尼={"kind": "image", "file": "C29蒂芙尼.png", "role": "配角", "lock": "暗黑薄纱裙"},
+        )
+        p["voices"].update(理查德="低沉英伦男中音", 蒂芙尼="微颤年轻女声")
+        p["units"][0]["layout"] += "\n- 详述：理查德与蒂芙尼隔桌对峙，黑纹王后棋静立桌心。" * 6
+        for sh in p["units"][0]["shots"]:
+            sh["composition"] += "，理查德与蒂芙尼视线锁住黑纹王后棋"
+            sh["light"] += "，暖灯擦亮黑纹王后棋棱面"
+            sh["visible"] = list(dict.fromkeys([*sh["visible"], "理查德", "蒂芙尼"]))
+        unit_terms = [t["term"] for t in _check_pass(self, p)[1]["craft_summary"]["units"][0]["top_repeated_terms"]]
+        self.assertTrue("黑纹王后棋" in unit_terms and not ({"查德", "理查", "芙尼", "蒂芙"} & set(unit_terms)), unit_terms)
+
+    def test_same_axis_single_short_siding_boundaries_and_adversarial_vetoes(self):
+        def _two_plan(s0_scr, s1_scr, s1_lk, s2_scr=None, s2_lk=None, *, s0_lk=(), s1_extra=None, s2_comp=None):
+            p = copy.deepcopy(PHOTO)
+            p["assets"]["陈默"] = {"kind": "image", "lock": "深灰风衣男子"}
+            p["scenes"]["1-1"]["opening"]["陈默"] = "桌旁站立"
+            for sh in p["units"][0]["shots"]:
+                sh["in"]["陈默"] = sh["out"]["陈默"] = "桌旁站立"
+                sh["visible"] = list(dict.fromkeys([*sh["visible"], "陈默"]))
+            s0, s1, s2 = p["units"][0]["shots"]
+            s0.update(screen=s0_scr, looks=list(s0_lk), composition="画左林夏面朝画右，画右陈默立于桌旁，左下旧照留一掌空隙")
+            s1.update(
+                screen=s1_scr, looks=s1_lk, faces=["林夏"],
+                composition="林夏居画右面朝画右，左侧留大片暗部负空间，左下露旧照纸角",
+                focus="旧照纸角与林夏眉眼",
+                acting={"林夏": {"cue": "指尖落定旧照纸角瞬间", "response": "眼尾微收保持望向画右"}},
+            )
+            s1.pop("detail", None)
+            if any(w == "陈默" for w, _, _ in s1_lk):
+                s1["faces"].append("陈默")
+                s1["acting"]["陈默"] = {"cue": "林夏抬眼瞬间", "response": "喉结轻滚定视画左"}
+            if s1_extra:
+                s1.update(s1_extra)
+            if s2_scr is not None:
+                s2["screen"] = s2_scr
+            if s2_lk is not None:
+                s2["looks"] = s2_lk
+                s2["composition"] = s2_comp or "林夏居画左面朝画右注视陈默，画右留白对应桌面旧照"
+            return p
+
+        for b_side in ("右", "中"):
+            _, rep = _check_pass(self, _two_plan({"林夏": "左", "陈默": b_side}, {"林夏": "右"}, [["林夏", "陈默", "右"]], {"林夏": "左", "陈默": b_side}, [["林夏", "陈默", "右"]]))
+            self.assertEqual((rep["minimum"], rep["revise"]), (100, []))
+            self.assertTrue(any("同轴单人短边构图" in a and "林夏 居右望右" in a and "软提示" in a for a in rep["advisories"]), rep["advisories"])
+
+        for args, kw, needle in (
+            (({"林夏": "左", "陈默": "右"}, {"林夏": "右"}, [["林夏", "陈默", "左"]]), {}, "屏位翻转缺移动依据 林夏"),
+            (({"林夏": "左", "陈默": "右"}, {"林夏": "右"}, []), {}, "屏位翻转缺移动依据 林夏"),
+            (({"林夏": "左", "陈默": "右"}, {"林夏": "右", "陈默": "左"}, [["林夏", "陈默", "右"], ["陈默", "林夏", "左"]]), {}, "屏位翻转缺移动依据"),
+            (({"林夏": "左", "陈默": "右"}, {"林夏": "右"}, [["林夏", "旧照", "右"]]), {}, "屏位翻转缺移动依据 林夏"),
+            (({"林夏": "左"}, {"林夏": "左"}, [["林夏", "陈默", "左"]], {"林夏": "左"}, []), {"s0_lk": [["林夏", "陈默", "右"]]}, "林夏 看向错误方向 陈默"),
+            (({"林夏": "左", "陈默": "右"}, {"林夏": "中"}, [["林夏", "陈默", "右"]], {"林夏": "右"}, [["林夏", "陈默", "左"]]), {"s0_lk": [["林夏", "陈默", "右"]]}, "林夏 看向错误方向 陈默"),
+        ):
+            _check_veto(self, _two_plan(*args, **kw), needle)
+
+        for args, kw in (
+            (({"林夏": "左", "陈默": "中"}, {"林夏": "右"}, [["林夏", "陈默", "左"]], {"林夏": "右", "陈默": "中"}, [["林夏", "陈默", "左"]]), {"s0_lk": [["林夏", "陈默", "右"]], "s1_extra": {"moved": ["林夏"]}}),
+            (({"林夏": "左", "陈默": "右"}, {"陈默": "右"}, [], {"林夏": "中", "陈默": "左"}, [["林夏", "陈默", "左"]]), {"s0_lk": [["林夏", "陈默", "右"]], "s1_extra": {"screen_end": {"陈默": "左"}}, "s2_comp": "林夏居中面朝画左望向陈默，旧照平放左下桌沿"}),
+            (({"林夏": "左"}, {"林夏": "左"}, [], {"林夏": "右"}, [["林夏", "暗门", "左"]]), {"s0_lk": [["林夏", "暗门", "右"]], "s1_extra": {"screen_end": {"林夏": "右"}}, "s2_comp": "林夏居画右面朝画左望向暗门，旧照平放桌沿"}),
+        ):
+            self.assertEqual(_check_pass(self, _two_plan(*args, **kw))[1]["minimum"], 100)
+
+        p_l = _two_plan({"林夏": "左", "陈默": "右"}, {"林夏": "右"}, [["林夏", "陈默", "右"]], {"林夏": "左", "陈默": "右"}, [["林夏", "陈默", "右"]])
+        s_mid = copy.deepcopy(p_l["units"][0]["shots"][1])
+        s_mid.pop("in", None)
+        s_mid.update(
+            owns=[], continues=["B"], seconds=2, screen={"林夏": "中"}, out=copy.deepcopy(p_l["units"][0]["shots"][1]["out"]),
+            steps=[{"until": 2, "action": "林夏手握旧照静立望向陈默方向"}],
+            purpose="居中停顿承接情绪", composition="林夏居中面朝画右，左下露旧照纸角",
+        )
+        s_ss2 = {**copy.deepcopy(s_mid), "screen": {"林夏": "右"}, "purpose": "再落短边强化孤立", "composition": "林夏居画右面朝画右，画左留大片暗木负空间，左下露旧照纸角"}
+        p_l["seconds"] = p_l["units"][0]["seconds"] = 11
+        p_l["units"][0]["shots"] = [p_l["units"][0]["shots"][0], p_l["units"][0]["shots"][1], s_mid, s_ss2, p_l["units"][0]["shots"][2]]
+        _, r_l = _check_pass(self, p_l)
+        self.assertEqual((r_l["minimum"], r_l["revise"], sum("同轴单人短边构图" in a for a in r_l["advisories"])), (100, [], 2))
+
+    def test_explicit_focus_in_move_allows_empty_focus_and_read_point(self):
+        p_ok = copy.deepcopy(PHOTO)
+        p_ok["units"][0]["shots"][1].update(move="固定机位，由桌面平滑移焦至旧照纸角与拇指接触处", focus="")
+        u_ok, r_ok = _check_pass(self, p_ok)
+        self.assertEqual((r_ok["minimum"], r_ok["advisories"]), (100, []))
+        self.assertTrue("摄影机运动：固定机位，由桌面平滑移焦至旧照纸角与拇指接触处。" in u_ok[0]["shots"][1]["video"] and "焦点落在" not in u_ok[0]["shots"][1]["video"])
+
+        p_omit = copy.deepcopy(p_ok)
+        p_omit["units"][0]["shots"][1].pop("focus")
+        self.assertEqual(_check_pass(self, p_omit)[1]["minimum"], 100)
+
+        p_no_exp = copy.deepcopy(PHOTO)
+        p_no_exp["units"][0]["shots"][1].update(move="固定机位", focus="")
+        _check_veto(self, p_no_exp, "focus 空字段")
+
+        p_ok["units"][0]["shots"][1]["move"] = "固定机位，由桌面平滑移焦至林夏手背"
+        _check_veto(self, p_ok, "必读部位未同时进入构图和落焦 纸角")
+
+    def test_html_out_blocking_svg_in_unit_context_slot_and_badge_fixes(self):
+        base = json.loads(read(ROOT / "evals/neutral_happywan_sample.json"))
+        src = ROOT / "evals/neutral_happywan_sample.txt"
+        base_res, base_rep = compile_board(copy.deepcopy(base), read(src))
+        self.assertTrue(base_rep["pass_text"])
+
+        svg_src = read(ROOT / "templates/BLOCKING_SVG_TEMPLATE.svg")
+        p_svg = copy.deepcopy(base)
+        p_svg["units"][0]["blocking_svg"] = {"file": "u01_plot.svg", "caption": "U-01 书房调度蓝图（测试）"}
+        for aobj in p_svg["assets"].values():
+            if aobj.get("file") and aobj.get("kind") == "image":
+                aobj["role"] = "主角（操作员注意：单裁正视图）"
+                break
+        with _tmp_files({"plan.json": json.dumps(p_svg, ensure_ascii=False), "svgs/u01_plot.svg": svg_src}) as d:
+            html_out = d / "workorder.html"
+            proc = _run_script("shotlist.py", d / "plan.json", "--source", src, "--svg-dir", d / "svgs", "--html-out", html_out)
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            h_txt = read(html_out)
+            self.assertEqual(_run_script("shotlist.py", d / "plan.json", "--source", src, "--verify-html", html_out).returncode, 0)
+            m_u1 = re.search(r'<section class="unit-block" id="unit-U-01".*?</header>(.*?)<div class="stack shots-stack"', h_txt, re.S)
+            self.assertIsNotNone(m_u1)
+            self.assertIn('class="unit-context unit-blocking" data-blocking-unit="U-01" open>', m_u1.group(1))
+            self.assertIn("data:image/svg+xml;base64,", m_u1.group(1))
+            self.assertIn("U-01 书房调度蓝图（测试）", m_u1.group(1))
+            self.assertIn('data-open-blocking="U-01"', m_u1.group(1))
+            self.assertNotIn("首尾态与轴线", m_u1.group(1))
+            m_u2 = re.search(r'<section class="unit-block" id="unit-U-02".*?</header>(.*?)<div class="stack shots-stack"', h_txt, re.S)
+            self.assertIsNotNone(m_u2)
+            self.assertIn("<summary>首尾态与轴线", m_u2.group(1))
+            self.assertNotIn("unit-blocking", m_u2.group(1))
+            h_errs, prompts = html_parity_check([r["video"] for r in base_res], h_txt)
+            self.assertEqual(h_errs, [])
+            self.assertNotIn("u01_plot.svg", "\n".join(prompts))
+            self.assertNotIn("注意：操作员注意：", h_txt)
+            self.assertIn('<span class="up-caution">操作员注意：单裁正视图</span>', h_txt)
+
+        p_str = copy.deepcopy(PHOTO)
+        p_str["units"][0]["blocking_svg"] = "plot.svg"
+        p_str["assets"]["陈默"] = {"kind": "image", "lock": "深灰风衣男子"}
+        p_str["scenes"]["1-1"]["opening"]["陈默"] = "门边静候"
+        for sh in p_str["units"][0]["shots"]:
+            sh["in"]["陈默"] = sh["out"]["陈默"] = "门边静候"
+        p_str["units"][0]["shots"][2]["offscreen"] = ["陈默"]
+        res_str, rep_str = compile_board(copy.deepcopy(p_str), SOURCE_TEXT)
+        self.assertTrue(rep_str["pass_text"], rep_str)
+        with _tmp_files({"plot.svg": svg_src}) as d:
+            h_str = sl.render_html(copy.deepcopy(p_str), res_str, rep_str, svg_dirs=[d])
+            self.assertIn('data-blocking-unit="U-01" open>', h_str)
+            self.assertNotIn("画外发声：陈默", h_str)
+            self.assertNotIn(">画外声<", h_str)
+
+        p_off = copy.deepcopy(p_str)
+        p_off["voices"]["陈默"] = "低沉克制男声"
+        p_off["beats"][2]["speaker"] = "陈默"
+        p_off["units"][0]["shots"][2]["steps"][0]["action"] = "林夏抿唇静听，画外陈默低声说"
+        res_off, rep_off = compile_board(copy.deepcopy(p_off), SOURCE_TEXT)
+        self.assertTrue(rep_off["pass_text"], rep_off)
+        h_off = sl.render_html(copy.deepcopy(p_off), res_off, rep_off)
+        self.assertIn('title="画外发声：陈默">画外声</span>', h_off)
+
+        p_bad = copy.deepcopy(PHOTO)
+        p_bad["units"][0]["blocking_svg"] = "bad.png"
+        _check_veto(self, p_bad, "blocking_svg")
+        p_bad2 = copy.deepcopy(PHOTO)
+        p_bad2["units"][0]["blocking_svg"] = {"file": "ok.svg", "bogus": 1}
+        _check_veto(self, p_bad2, "未知字段")
 
 
 if __name__ == "__main__":

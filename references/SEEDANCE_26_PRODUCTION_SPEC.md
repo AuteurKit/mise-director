@@ -161,4 +161,4 @@
 | **跨单元末帧状态衔接** | 稳定角色/场景母版 `@图片1..K` + 上段定稿末帧 `@图片M` | 声明母版锚定身份与空间、上段末帧仅引导当场光色与湿损状态；切口改用新景别或反打并预留 `0.5–1.0s` 剪辑缓冲 |
 | **无缝转场单镜** | 按需挂载主参考（单镜省略 `[多镜硬切声明]`） | 7 要素：`前态 → 后态 → 触发动作 → 贯通切点的连续运镜 → 场内视觉转化桥（俯冲/旋转/场内遮挡/同形/移焦）→ 落稳可读态 → 贯穿声桥`；遮挡物取自场内实景并留足落点可读时长 |
 
-<!-- provenance: mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->
+<!-- provenance: mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->

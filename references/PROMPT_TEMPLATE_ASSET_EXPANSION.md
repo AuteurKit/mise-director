@@ -120,4 +120,4 @@ prop_lock_<id>:
 | **2D 动画 / 剧场版漫剧** | 精致 2D 剧场版动画背景美术，清晰建筑结构层次、通透明快的赛璐璐与水彩光影分层 | 精致 2D 动画角色/道具设定图，干净稳定线稿、清晰色块分区与克制明暗二分，边缘利落 | 关闭 | `真人照片，3D渲染，写实皮肤毛孔，真实摄影噪点` |
 | **厚涂影视概念绘画** | 高精度厚涂影视概念绘画质感，沉稳克制笔触肌理、扎实明暗体块雕塑感与大气纵深 | 高精度厚涂概念设定立绘质感，干练结构笔触、明晰材质反光区分与沉稳色彩层次 | 关闭 | `数码光滑塑料感，3D游戏渲染，廉价照片拼贴` |
 
-<!-- provenance: mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->
+<!-- provenance: mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->

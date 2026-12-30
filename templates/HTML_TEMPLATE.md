@@ -6,11 +6,11 @@ Single shared offline HTML work order template for **platform-neutral (`neutral`
 
 - **Dual Themes**: Default **Dark Obsidian** (calibrated graphite `#0f1218` canvas / `#151922` elevated chrome / `#0a0c11` recessed reading tray / `#1b202c` controls) with 1-click toggle to **Cool Alabaster Daylight** (borderless warm mineral limestone `#f3f1ec` canvas / `#faf9f6` rag-paper chrome / `#eae7e0` recessed `<pre>` tray / `#e4e0d8` controls); Klein Blue reserved for 6 navigation/action anchors, craft signals (`换轴`/bridge) use `--teal`, cautions use `--amber`, completion uses `--ok`.
 - **Top & Navigation**: Masthead (episode pill, aspect indicator, specs, drawer toggles for Assets / State Chain / QA, Print, Theme toggle) + sticky Command Bar (unit pills, shot jump `<select>`, live search, copy tally, `全集通览｜单元聚焦` scope switch, and proportional segmented `.scroll-rail` with playhead cursor) + multi-unit filmstrip contact sheet.
-- **Unit Flow**: Borderless `<section class="unit-block">` with chapter header (scene still, title/specs, plot overview, cast avatars, primary `直达提示词` + secondary `聚焦单元 / 已聚焦` toggle) → collapsible `首尾态与轴线` → shot stream (`.shot-entry` with `data-plan`, left action/dialogue/cut + right optics/lighting craft column) → Delivery Dock (Upload Manifest auto-expanded in focus mode or on `直达提示词` jump + `<pre class="prompt-block" data-unit-prompt="{UNIT_ID}">` + optional external `.handoff-note`).
+- **Unit Flow**: Borderless `<section class="unit-block">` with chapter header (scene still, title/specs, plot overview, cast avatars, primary `直达提示词` + secondary `聚焦单元 / 已聚焦` toggle) → collapsible `俯视空间与光影调度图` (when the unit binds `blocking_svg`, open by default with click/button fullscreen lightbox; otherwise falls back to collapsible `首尾态与轴线`) → shot stream (`.shot-entry` with `data-plan`, left action/dialogue/cut + right optics/lighting craft column) → Delivery Dock (Upload Manifest auto-expanded in focus mode or on `直达提示词` jump + `<pre class="prompt-block" data-unit-prompt="{UNIT_ID}">` + optional external `.handoff-note`).
 
 ## 2. Hard Linter Integrity Rules
 
-1. **Zero external URLs**: No `http://`, `https://`, or `//` in `src`, `href`, `srcset`, `data`, `url()`, or `@import`; local system fonts and inline Base64 JPEG thumbnails only.
+1. **Zero external URLs**: No `http://`, `https://`, or `//` in `src`, `href`, `srcset`, `data`, `url()`, or `@import`; local system fonts and inline Base64 thumbnails / internal overhead blocking SVGs (`data:image/svg+xml;base64,...`, never added to upload manifests) only.
 2. **Exact `.prompt-block` parity**: Exactly one `<pre class="prompt-block">` per unit, HTML-escaped (`&`, `<`, `>`), byte-identical to confirmed Markdown, zero leading/trailing whitespace inside tag, zero residual `{PLACEHOLDER}`.
 3. **Class isolation**: Non-video copy blocks (e.g. Track A asset prompts) use `.asset-copy-block` — never any class matching `\bprompt-block\b`.
 4. **Single-source packaging**: `neutral` and Seedance 2.0 export directly via `scripts/shotlist.py --html-out` (reads §6 CSS / §7 JS verbatim); verify via `shotlist.py --verify-html`, `sd20_lint.py --html`, or `sd20_lint.py --mode sd26`.
@@ -37,7 +37,7 @@ All three platforms share identical HTML structure, §6 CSS, and §7 JS; platfor
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="author" content="AuteurKit">
-  <meta name="generator" content="mise-director v1.2.0 (AuteurKit)">
+  <meta name="generator" content="mise-director v1.2.1 (AuteurKit)">
   <meta name="source" content="https://github.com/AuteurKit/mise-director">
   <title>{PROJECT_TITLE} — 场度 · Mise 曜石克莱因制片台</title>
   <style>/* Embed Section 6 CSS verbatim */</style>
@@ -90,7 +90,18 @@ All three platforms share identical HTML structure, §6 CSS, and §7 JS; platfor
       </div>
     </div>
   </header>
-  <details class="unit-context"><summary>首尾态与轴线（...）</summary>...</details>
+  <!-- When unit has an audited overhead blocking SVG, render it in the unit-context slot (open by default); otherwise fall back to <details class="unit-context"><summary>首尾态与轴线（...）</summary>...</details> -->
+  <details class="unit-context unit-blocking" data-blocking-unit="{UNIT_ID}" open>
+    <summary>
+      <span class="blocking-sum-left"><span>俯视空间与光影调度图</span><span class="blocking-sum-meta">（{BLOCKING_CAPTION}）</span></span>
+      <span class="blocking-sum-right"><span class="blocking-sum-hint">内部工作蓝图 · 严禁上传视频模型</span><button type="button" class="btn-ghost blocking-zoom-btn" data-open-blocking="{UNIT_ID}">⤢ 全屏放大</button></span>
+    </summary>
+    <div class="unit-blocking-body">
+      <div class="blocking-stage" role="button" tabindex="0" data-open-blocking="{UNIT_ID}" data-blocking-title="{UNIT_ID} · 俯视空间与光影调度图" data-blocking-caption="{BLOCKING_CAPTION}" aria-label="放大查看 {UNIT_ID} · 俯视空间与光影调度图">
+        <img src="data:image/svg+xml;base64,{SVG_BASE64}" alt="{UNIT_ID} · 俯视空间与光影调度图">
+      </div>
+    </div>
+  </details>
   <div class="stack shots-stack" aria-label="分镜条目">{SHOT_ENTRIES}</div>
   <div class="delivery-dock" id="dock-{UNIT_ID}">
     <div class="upload-manifest" data-upload-unit="{UNIT_ID}" aria-label="上传清单">...</div>
@@ -555,6 +566,18 @@ details > summary:hover { color: var(--ink); }
 .ctx-state-list { gap: 4px; }
 .reveal-box strong { color: var(--ink); font-weight: 500; }
 .ctx-axis { grid-column: 1 / -1; padding-top: 10px; border-top: 1px solid var(--line); }
+.unit-blocking > summary { justify-content: flex-start; gap: 10px; padding: 11px 0; }
+.blocking-sum-left { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink-2); font-weight: 600; }
+.blocking-sum-meta { font-weight: 400; font-size: 12px; color: var(--ink-3); }
+.blocking-sum-right { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; flex-shrink: 0; }
+.blocking-sum-hint { font-size: 11.5px; color: var(--ink-4); font-weight: 500; }
+.blocking-zoom-btn { height: 26px; padding: 0 10px; font-size: 11.5px; line-height: 1; }
+.unit-blocking-body { margin: 0 0 16px; }
+.blocking-stage { position: relative; border-radius: 10px; background: var(--mat); border: 1px solid var(--line-2); overflow: hidden; cursor: zoom-in; transition: border-color 160ms ease, box-shadow 160ms ease; }
+.blocking-stage:hover { border-color: var(--klein-edge); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34); }
+:root[data-theme="light"] .blocking-stage { box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08); }
+.blocking-stage img { display: block; width: 100%; height: auto; user-select: none; }
+.blocking-modal-cap { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink-3); }
 
 .shot-entry { padding: 20px 14px 18px 16px; margin: 0 -14px; border-bottom: 1px solid var(--line); border-left: 2px solid transparent; border-radius: 5px; transition: background-color 160ms ease, border-left-color 160ms ease; }
 .shot-entry:hover { background: var(--hover); border-left-color: var(--klein-edge); }
@@ -649,6 +672,10 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
 .modal-body { padding: 18px 20px 20px; overflow-y: auto; max-height: calc(100vh - 120px); }
 .modal-img-wrap { margin-bottom: 16px; border-radius: 8px; overflow: hidden; background: var(--mat); border: 1px solid var(--line-2); display: flex; justify-content: center; }
 .modal-img-wrap img { max-width: 100%; max-height: 300px; object-fit: contain; display: block; }
+dialog.asset-modal.is-wide { width: min(95vw, 1520px); max-height: 94vh; }
+dialog.asset-modal.is-wide .modal-body { max-height: calc(94vh - 58px); padding: 14px 18px 18px; }
+dialog.asset-modal.is-wide .modal-img-wrap { margin-bottom: 10px; }
+dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; }
 .modal-kv { gap: 10px; font-size: 13px; }
 .modal-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: baseline; }
 .modal-k { color: var(--ink-4); font-size: 12px; }
@@ -673,6 +700,7 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
   .shot-craft { margin-top: 2px; padding: 12px 14px; border-left: none; border-top: 1px solid var(--line-2); border-radius: 0 0 6px 6px; background: var(--inset); }
   .asset-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .reveal-box, .qa-list { grid-template-columns: minmax(0, 1fr); }
+  .blocking-sum-hint { display: none; }
 }
 @media (max-width: 640px) {
   .contact-strip, .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -686,10 +714,10 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
 }
 @media print {
   :root { --bg: #fff; --panel: #fff; --surface: #f4f6fa; --prompt-bg: #fff; --ink: #111; --ink-2: #333; --ink-3: #555; --line: #ddd; --line-2: #ccc; }
-  .cmdbar, .top-utils, .chapter-actions, .focus-nav-bar { display: none !important; }
+  .cmdbar, .top-utils, .chapter-actions, .focus-nav-bar, .blocking-zoom-btn, .blocking-sum-hint { display: none !important; }
   .prompt-panel.is-collapsed pre.prompt-block { max-height: none; -webkit-mask-image: none; mask-image: none; }
   .upload-manifest { display: block !important; }
-  .shot-entry, .delivery-dock { break-inside: avoid; }
+  .shot-entry, .delivery-dock, .unit-blocking { break-inside: avoid; }
 }
 ```
 
@@ -849,6 +877,7 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
   const openModal = (name) => {
     const d = details[name], modal = $("#assetModal");
     if (!d || !modal) return;
+    modal.classList.remove("is-wide");
     $("#modalTitle").textContent = name + (d.code ? "  ·  " + d.code : "");
     const iw = $("#modalImgWrap"), src = thumbs[name];
     iw.innerHTML = src ? `<img src="${src}" alt="">` : ""; iw.hidden = !src;
@@ -862,6 +891,17 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
       d.prompt && ["生图提示词", `<pre class="asset-copy-block" id="modalAssetPrompt">${d.prompt.replace(/</g, "&lt;")}</pre><div style="margin-top:8px;"><button type="button" class="btn-ghost" data-copy-target="modalAssetPrompt">复制生图词</button></div>`],
     ].filter(Boolean);
     $("#modalKv").innerHTML = rows.map(([k, v, c = ""]) => `<div class="modal-row"><span class="modal-k">${k}</span><span class="modal-v${c}">${v}</span></div>`).join("");
+    modal.showModal ? modal.showModal() : modal.setAttribute("open", "");
+  };
+  const openBlocking = (uid) => {
+    const stage = $(`.blocking-stage[data-open-blocking="${uid}"]`), img = stage && $("img", stage), modal = $("#assetModal");
+    if (!stage || !img || !modal) return;
+    const esc = (s) => String(s || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    modal.classList.add("is-wide");
+    $("#modalTitle").textContent = stage.dataset.blockingTitle || `${uid} · 俯视空间与光影调度图`;
+    const iw = $("#modalImgWrap");
+    iw.innerHTML = `<img src="${img.src}" alt="${esc(img.alt)}">`; iw.hidden = false;
+    $("#modalKv").innerHTML = `<div class="blocking-modal-cap"><span>${esc(stage.dataset.blockingCaption)}</span><span>矢量 SVG 离线内嵌 · 仅作导演与机位调度蓝图，严禁上传视频模型</span></div>`;
     modal.showModal ? modal.showModal() : modal.setAttribute("open", "");
   };
 
@@ -906,6 +946,7 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
       return;
     }
     if ((b = t.closest("[data-focus-unit]"))) return syncView(body.classList.contains("scope-focus") && activeUid === b.dataset.focusUnit ? "all" : "focus", b.dataset.focusUnit, true);
+    if ((b = t.closest("[data-open-blocking]"))) { e.preventDefault(); e.stopPropagation(); return openBlocking(b.dataset.openBlocking); }
     if ((b = t.closest("[data-open-asset]"))) return openModal(b.dataset.openAsset);
     if ((b = t.closest("[data-filter-asset]"))) {
       const m = $("#assetModal"); if (m?.open) m.close();
@@ -922,6 +963,11 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
     if ((b = t.closest('a[href^="#shot-"]'))) { e.preventDefault(); return jumpShot(b.getAttribute("href").slice(6)); }
     const modal = $("#assetModal");
     if (t.closest("#modalCloseBtn") || t === modal) modal?.close ? modal.close() : modal?.removeAttribute("open");
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".blocking-stage[data-open-blocking]")) {
+      e.preventDefault(); openBlocking(e.target.dataset.openBlocking);
+    }
   });
 
   document.addEventListener("change", (e) => {
@@ -950,4 +996,4 @@ dialog.asset-modal::backdrop { background: var(--backdrop); backdrop-filter: blu
 })();
 ```
 
-<!-- provenance: mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->
+<!-- provenance: mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->

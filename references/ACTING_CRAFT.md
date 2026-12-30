@@ -100,4 +100,4 @@
   - [ ] 微表演粒度匹配当前景别与焦面，落实主要角色的行为签名且与 `动作：` 零复述。
   - [ ] 发声窗匹配题材情绪语速并留出真实气口与核心无声停驻，首稿全程正向可演描写。
 
-<!-- provenance: mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->
+<!-- provenance: mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->

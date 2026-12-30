@@ -1,8 +1,8 @@
 """Audit the timed Seedance 2.0 / 2.6 Markdown dialect, offline HTML workorders, SVG blocking, and SAPI timing."""
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 __author__ = "AuteurKit"
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __license__ = "MIT"
 __source__ = "https://github.com/AuteurKit/mise-director"
 

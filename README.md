@@ -4,7 +4,7 @@
 
 <br/>
 
-![Version](https://img.shields.io/badge/MISE-v1.2.0-2454ff?style=flat-square&labelColor=0f1218)
+![Version](https://img.shields.io/badge/MISE-v1.2.1-2454ff?style=flat-square&labelColor=0f1218)
 ![Engines](https://img.shields.io/badge/ENGINES-Neutral%20%7C%20Seedance%202.0%20%7C%202.6-0f766e?style=flat-square&labelColor=0f1218)
 ![Python](https://img.shields.io/badge/PYTHON-3.10%2B%20Stdlib-334155?style=flat-square&labelColor=0f1218&logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/LICENSE-MIT-1e293b?style=flat-square&labelColor=0f1218)
@@ -293,7 +293,7 @@ mise-director/
 
 </details>
 
-> **作者归属与版本来源**：场度 · Mise（`mise-director` `v1.2.0`）由 **AuteurKit** 原创维护，官方来源仓库为 `https://github.com/AuteurKit/mise-director`；元数据与一致性校验以 [SKILL.md](SKILL.md) 及 `scripts/shotlist_tests.py` 为准，二次分发或派生请按 MIT 许可保留原署名与 [LICENSE](LICENSE)。
+> **作者归属与版本来源**：场度 · Mise（`mise-director` `v1.2.1`）由 **AuteurKit** 原创维护，官方来源仓库为 `https://github.com/AuteurKit/mise-director`；元数据与一致性校验以 [SKILL.md](SKILL.md) 及 `scripts/shotlist_tests.py` 为准，二次分发或派生请按 MIT 许可保留原署名与 [LICENSE](LICENSE)。
 
 ---
 
@@ -317,4 +317,4 @@ Copyright © 2026 **AuteurKit**. Provided "as is", without warranty of any kind.
 
 </div>
 
-<!-- provenance: mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->
+<!-- provenance: mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->

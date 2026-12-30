@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- 暗色参考模板(1440x860，按需扩展画布/多面板/剖面)。0°=-Y顺时针；默认9:16竖置全画幅(20.25×36mm)实算视锥，16:9/2.39:1横屏按36mm宽画门重算张角(35mm≈54.4°/50mm≈39.6°/85mm≈23.9°)；0未用<defs>；必跑sd20_lint.py(svg检)。 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860">
-<metadata>mise-director v1.2.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director</metadata>
+<metadata>mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director</metadata>
 <defs>
 <style>
 text{font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif}

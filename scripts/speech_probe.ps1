@@ -1,7 +1,7 @@
 # Neutral speech timing probe (auto-routes ZH/EN Windows SAPI voices, supports pace="fast" and flags unsupported languages).
 # Input is a JSON array of strings or {text, pace} objects encoded as UTF-8.
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 param([string]$VoiceName = "Microsoft Zira Desktop", [string]$ZhVoiceName = "Microsoft Huihui Desktop")
 $ErrorActionPreference = "Stop"
 [Console]::InputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)

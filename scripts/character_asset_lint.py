@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Deterministic linter for Mise Director Phase 2 character asset prompts (Track A & Track B)."""
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 
 from __future__ import annotations
 
 __author__ = "AuteurKit"
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __license__ = "MIT"
 __source__ = "https://github.com/AuteurKit/mise-director"
 
