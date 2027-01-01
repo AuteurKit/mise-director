@@ -2121,12 +2121,13 @@ def _render_html_shot(uid, idx_s, row, sc, beats, audio_by_spk):
         f'<div class="reveal-box shot-audit-body"><div><div class="audit-h">原文节拍</div><div>{b_html}</div></div><div><div class="audit-h">导演意图</div>{intent}</div></div></details>'
     ) if (b_html != "—" or intent != "—") else ""
 
+    lens_h = f'<span class="sep" aria-hidden="true">·</span><span>{_html_esc(lens)}</span>' if lens else ""
     return (
         f'<article class="shot-entry" id="shot-{_html_esc(sid)}" data-unit="{_html_esc(uid)}" data-plan="{_html_esc(pcode_attr)}" data-assets="{_html_esc(" | ".join(assets))}">'
         f'<div class="between wrap-row shot-top"><div class="row shot-id-group"><span class="shot-num">{idx_s:02d}</span><span class="shot-code">{_html_esc(sid)}</span>'
         f'<span class="shot-tc">{sec(row["start"])}–{sec(row["stop"])}s</span><span class="shot-dur">{sec(s["seconds"])}s</span></div>'
         f'<div class="row wrap-row shot-optics"><span class="plan-label">{_html_esc(size)}<span class="mono plan-en">{_html_esc(pcode_disp)}</span></span>'
-        f'{(f"<span class=\"sep\" aria-hidden=\"true\">·</span><span>{_html_esc(lens)}</span>" if lens else "")}{"".join(sigs)}</div></div>'
+        f'{lens_h}{"".join(sigs)}</div></div>'
         f'<div class="shot-body"><div>{"".join(act_blocks)}</div><div class="stack shot-craft">{craft}</div></div>'
         f'{audit_h}</article>'
     )
