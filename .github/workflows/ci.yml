@@ -69,4 +69,14 @@ jobs:
                   ], check=True)
 
       - name: Verify embedded offline HTML template JS syntax
-        run: node -e "const fs=require('fs'),vm=require('vm');const m=fs.readFileSync('templates/HTML_TEMPLATE.md','utf8').match(/```javascript\r?\n([\s\S]*?)\r?\n```/);if(!m)process.exit(1);new vm.Script(m[1]);console.log('HTML_TEMPLATE_JS_OK');"
+        shell: python
+        run: |
+          import re, subprocess
+          from pathlib import Path
+
+          m = re.search(r"```javascript\r?\n(.*?)\r?\n```", Path("templates/HTML_TEMPLATE.md").read_text(encoding="utf-8"), re.S)
+          assert m, "Missing javascript block in templates/HTML_TEMPLATE.md"
+          subprocess.run(
+              ["node", "-e", "const fs=require('fs'),vm=require('vm');new vm.Script(fs.readFileSync(0,'utf8'));console.log('HTML_TEMPLATE_JS_OK');"],
+              input=m.group(1), text=True, encoding="utf-8", check=True,
+          )
