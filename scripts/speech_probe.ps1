@@ -1,7 +1,7 @@
 # Neutral speech timing probe (auto-routes ZH/EN Windows SAPI voices, supports pace="fast" and flags unsupported languages).
 # Input is a JSON array of strings or {text, pace} objects encoded as UTF-8.
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.3.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 param([string]$VoiceName = "Microsoft Zira Desktop", [string]$ZhVoiceName = "Microsoft Huihui Desktop")
 $ErrorActionPreference = "Stop"
 [Console]::InputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -34,9 +34,11 @@ $seconds = foreach ($item in $lines) {
     $pace = if ($isObj -and $item.PSObject.Properties["pace"] -and $item.pace) { [string]$item.pace } else { "normal" }
     $hasHan = [regex]::IsMatch($text, '[\u3400-\u9fff]')
     if (-not [regex]::IsMatch($text, '[\p{L}\p{Nd}]')) { New-Unmeasured "non_verbal_punctuation" $pace; continue }
-    # Flag non-ZH/EN scripts (JP/KR/Cyrillic/Arabic/Thai or dense accented Latin) instead of misreading with Zira
-    if ([regex]::IsMatch($text, '[\u3040-\u30ff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]') -or
-        (-not $hasHan -and [regex]::Matches($text, '[\u00c0-\u024f\u1e00-\u1eff]').Count -ge 2)) {
+    # Flag non-ZH/EN scripts (JP/KR/Cyrillic/Arabic/Thai or FR/DE/ES/PT/IT cues) instead of misreading with Zira
+    $latAccents = if ($hasHan) { 0 } else { [regex]::Matches($text, '[\u00c0-\u024f\u1e00-\u1eff]').Count }
+    $euWords = if ($hasHan) { 0 } else { [regex]::Matches($text, '(?i)(?<![\p{L}])(?:bonjour|bonsoir|merci|avec|vous|nous|dans|très|était|mais|cette|guten|danke|nicht|ich|und|aber|wie|geht|hola|gracias|pero|porque|buenos|estás|dónde|obrigado|não|você|ciao|grazie|perché|sono|questo)(?![\p{L}])').Count }
+    if ([regex]::IsMatch($text, '[\u3040-\u30ff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f¿¡ßœæ]') -or
+        (-not $hasHan -and ($latAccents -ge 2 -or ($latAccents -ge 1 -and $euWords -ge 1) -or $euWords -ge 2))) {
         New-Unmeasured "unsupported_lang" $pace; continue
     }
     $chosen = if ($hasHan) { $zhVoice } else { $enVoice }

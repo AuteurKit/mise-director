@@ -1,6 +1,6 @@
 """Offline checks for the director record and the existing project Markdown."""
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.3.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 import contextlib
 import copy
 import html
@@ -8,6 +8,7 @@ import inspect
 import io
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -151,15 +152,16 @@ def _style_tmpl(*, skin="皮肤：[皮肤]。", env="环境活动：[环境活�
     )
 
 
-def _run_script(script_name, *cli_args, input_text=None, timeout=60):
+def _run_script(script_name, *cli_args, input_text=None, timeout=60, cwd=None):
     return subprocess.run(
         [sys.executable, "-X", "utf8", "-B", str(ROOT / "scripts" / script_name), *[str(a) for a in cli_args]],
-        input=input_text, capture_output=True, text=True, encoding="utf-8", timeout=timeout,
+        input=input_text, cwd=str(cwd) if cwd is not None else None,
+        capture_output=True, text=True, encoding="utf-8", timeout=timeout,
     )
 
 
-def _run_lint_cli(*cli_args):
-    proc = _run_script("sd20_lint.py", *cli_args)
+def _run_lint_cli(*cli_args, cwd=None):
+    proc = _run_script("sd20_lint.py", *cli_args, cwd=cwd)
     return proc.returncode, (json.loads(proc.stdout) if proc.stdout.strip() else {}), proc.stderr
 
 
@@ -387,6 +389,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(video.count("我回来了。"), 1)
 
     def test_missing_acting(self):
+        self.plan["micro_acting_mode"] = "separate"
         self.three.pop("acting")
         self.rejects("逐人覆盖")
         self.three["faces"] = []
@@ -554,10 +557,10 @@ class Sd20LintUpgradeTests(unittest.TestCase):
             self.assertEqual((rc, data["errors"], data["review"]), (0, [], []), err or data)
 
     def test_action_screen_side_and_kelvin_warnings(self):
-        op, vid, _ = _sample_unit(action="①0至2.0秒林夏望向画左桌角，林夏（参考音色）开口：{Hello world.}；②2.0至5.0秒她停住呼吸。")
+        op, vid, _ = _sample_unit(action="①0至2.0秒林夏立于画左桌旁，林夏（参考音色）开口：{Hello world.}；②2.0至5.0秒她停住呼吸。")
         e, w, _, _ = audit_unit(op, vid, strict_style=True)
         self.assertEqual(e, [])
-        self.assertTrue(any("动作栏含画面方位词" in x for x in w), w)
+        self.assertTrue(any("动作栏含画面方位词" in x and "软提示" in x for x in w), w)
 
         op_d, vid_d, _ = _sample_unit(action="①0至2.0秒林夏直视桌对面，林夏（参考音色）平静开口：{画左那张旧照还在吗？}；②2.0至5.0秒林夏垂眼等待。")
         ed, wd, _, _ = audit_unit(op_d, vid_d, strict_style=True)
@@ -730,7 +733,7 @@ class Sd20LintUpgradeTests(unittest.TestCase):
         for sb in style_blocks:
             self.assertEqual(audit_unit(op, f"{head}\n{sb}\n5秒。9:16。", strict_style=True, medium="photoreal")[:2], ([], []))
 
-        pre_blocks = re.findall(r"```text\n(.*?)\n```", read(ROOT / "evals/sample_sd20_prompts.md"), re.S)
+        pre_blocks = [b for b in re.findall(r"```text\n(.*?)\n```", read(ROOT / "evals/sample_sd20_prompts.md"), re.S) if not b.startswith("【Unit ")]
         self.assertEqual(len(pre_blocks), 2)
         for p in pre_blocks:
             self.assertEqual(audit_unit("", p, strict_style=True, medium="photoreal")[:2], ([], []))
@@ -1021,17 +1024,22 @@ class TestSkillIntegrity(unittest.TestCase):
 class TestCharacterAssetLint(unittest.TestCase):
     def test_spec_examples_pass_lint(self):
         spec_text = read(ROOT / "references/CHARACTER_ASSET_DESIGN.md")
-        a_m = re.search(r"### 3\.3 轨道 A 精简示范.*?\n```text\n(.*?)\n```", spec_text, flags=re.S)
+        a_m = re.search(r"### 3\.3 轨道 A 完整示范与交接卡.*?\n```text\n(.*?)\n```", spec_text, flags=re.S)
         b_m = re.search(r"### 4\.3 轨道 B 完整示范.*?\n```text\n(.*?)\n```", spec_text, flags=re.S)
+        b2d_m = re.search(r"### 4\.4 跨媒介反差示范.*?\n```text\n(.*?)\n```", spec_text, flags=re.S)
         self.assertIsNotNone(a_m)
         self.assertIsNotNone(b_m)
+        self.assertIsNotNone(b2d_m)
         self.assertEqual(cal.lint_track_a(a_m.group(1), style="photoreal"), ([], []))
-        self.assertEqual(cal.lint_track_b(b_m.group(1), expect_ref=False, style="2d", layout="headless"), ([], []))
+        self.assertEqual(cal.lint_track_b(b_m.group(1), expect_ref=True, style="photoreal", layout="headless"), ([], []))
+        self.assertEqual(cal.lint_track_b(b2d_m.group(1), expect_ref=False, style="2d", layout="headless"), ([], []))
 
     def test_track_a_catches_multiline_and_skin_omission(self):
-        joined = " | ".join(cal.lint_track_a("1. 3:4 竖版定妆照，高级感满满。\n2. 负面清单：美颜")[0])
-        for req in ("single paragraph", "AVOID / NEGATIVE", "哑光皮肤质感", "cliché"):
-            self.assertIn(req, joined)
+        errs, warns = cal.lint_track_a("1. 3:4 竖版定妆照，高级感满满。\n2. 负面清单：美颜")
+        joined_e, joined_w = " | ".join(errs), " | ".join(warns)
+        for req in ("single paragraph", "AVOID / NEGATIVE", "cliché"):
+            self.assertIn(req, joined_e)
+        self.assertIn("哑光皮肤质感", joined_w)
 
     def test_track_b_catches_stale_angle_sole_and_bare_head(self):
         bad = (
@@ -1107,7 +1115,7 @@ class TestCharacterAssetLint(unittest.TestCase):
         self.assertEqual(len(blocks), 1)
         self.assertTrue(blocks[0].startswith("3:4 竖版单人定妆肖像"))
         cad_blocks = cal.extract_prompt_blocks(read(ROOT / "references/CHARACTER_ASSET_DESIGN.md"))
-        self.assertEqual(len(cad_blocks), 4)
+        self.assertEqual(len(cad_blocks), 5)
         self.assertFalse(any("确认 **0 Error**" in b for b in cad_blocks))
 
         tp_bad = _track_b(neg="负面清单：美颜磨皮，文字，人脸。")
@@ -1314,7 +1322,7 @@ class ReauditRegressionTests(unittest.TestCase):
 
     def test_golden_samples_deep_craft_and_geometry(self):
         sd20_doc = read(ROOT / "evals/sample_sd20_prompts.md")
-        sd20_blocks = re.findall(r"```text\n(.*?)\n```", sd20_doc, re.S)
+        sd20_blocks = [b for b in re.findall(r"```text\n(.*?)\n```", sd20_doc, re.S) if not b.startswith("【Unit ")]
         self.assertEqual(len(sd20_blocks), 2)
         for idx, blk in enumerate(sd20_blocks, 1):
             self.assertEqual(audit_unit(f"【Unit U-0{idx} 操作员上传清单】\n纯文字提案，未绑定参考文件", blk, strict_style=True)[:2], ([], []))
@@ -1636,7 +1644,7 @@ class NeutralHappyWanTests(unittest.TestCase):
     def test_neutral_hygiene_check_files_bridge_abuse_and_voice_punctuation(self):
         base_plan, src_txt = _load_nhw()
         units, _ = _check_pass(self, base_plan, src_txt)
-        self.assertIn("画外陈伯（低沉浑厚、克制稳重的老年男中音）沉稳笃定地低声应答：“放心，东西已经封好了。”", units[0]["video"])
+        self.assertIn("画外陈伯（低沉浑厚、克制稳重的老年男中音）沉稳笃定地低声应答：“放心，封条已备好。”", units[0]["video"])
 
         p_leak = copy.deepcopy(base_plan)
         p_leak["units"][0]["layout"] += "\n- 备忘：参考 C01林夏.png 站位。"
@@ -1647,12 +1655,14 @@ class NeutralHappyWanTests(unittest.TestCase):
         _check_veto(self, p_prev, "单元首镜含跨片段相对指代", src_txt)
 
         p_side = copy.deepcopy(base_plan)
-        p_side["units"][0]["shots"][0]["steps"][1]["action"] = "林夏收手抬头望向画右暗影低声立下交代"
-        self.assertTrue(any("静态画面方位词" in n for n in compile_board(p_side, src_txt)[1]["revise"]))
+        p_side["units"][0]["shots"][0]["steps"][1]["action"] = "旧照静置画右桌角，林夏低声立下交代"
+        rep_side = compile_board(p_side, src_txt)[1]
+        self.assertEqual(rep_side["revise"], [])
+        self.assertTrue(any("静态画面方位词" in n for n in rep_side["advisories"]), rep_side["advisories"])
 
         p_dyn = copy.deepcopy(base_plan)
         p_dyn["units"][0]["shots"][0]["steps"][0]["action"] = "林夏自画左推门快步跨向画右矮柜，将沾雨的铜怀表稳稳轻放台面"
-        self.assertFalse(any("静态画面方位词" in n for n in compile_board(p_dyn, src_txt)[1]["revise"]))
+        self.assertFalse(any("静态画面方位词" in n for n in compile_board(p_dyn, src_txt)[1]["advisories"]))
 
         with _tmp_files() as adir:
             _check_veto(self, base_plan, "本地参考文件缺失", src_txt, assets_dir=adir)
@@ -2279,7 +2289,7 @@ class CraftSummaryAndHardeningTests(unittest.TestCase):
         self.assertEqual([el.attrib["id"] for el in defs_el.iter() if el.attrib.get("id") and el.attrib["id"] not in ref_ids], [])
 
         cone_half = {}
-        for f in (35, 50, 85):
+        for f in (24, 50, 85):
             m = re.search(r"L\s*([+-]?\d+(?:\.\d+)?)\s*([+-]?\d+(?:\.\d+)?)", defs_el.find(f"s:symbol[@id='cam-{f}']/s:path", ns).attrib["d"])
             cone_half[f] = math.degrees(math.atan2(abs(float(m.group(1))), abs(float(m.group(2)))))
             self.assertLessEqual(abs(2 * cone_half[f] - math.degrees(2 * math.atan(20.25 / (2 * f)))), 0.15)
@@ -2295,15 +2305,22 @@ class CraftSummaryAndHardeningTests(unittest.TestCase):
 
         ax, ay, _ = _pose("#actor-a")
         bx, by, _ = _pose("#actor-b")
-        c35, c50, c85 = _pose("#cam-35"), _pose("#cam-50"), _pose("#cam-85")
+        c24, c50, c85 = _pose("#cam-24"), _pose("#cam-50"), _pose("#cam-85")
         win = root.find(".//s:rect[@fill='#1E3A5F']", ns)
         wx1, wx2 = float(win.attrib["x"]), float(win.attrib["x"]) + float(win.attrib["width"])
 
-        self.assertLess(abs(_rel_angle(*c35, bx, by)), cone_half[35])
-        self.assertLess(abs(_rel_angle(*c35, ax, ay)), cone_half[35])
+        for sx in (-15.0, 15.0):
+            self.assertLess(abs(_rel_angle(*c24, bx + sx, by)), cone_half[24])
+            self.assertLess(abs(_rel_angle(*c24, ax + sx, ay)), cone_half[24])
+            self.assertLess(abs(_rel_angle(c24[0], c24[1] - 30.0, c24[2], bx + sx, by)), cone_half[24])
+            self.assertLess(abs(_rel_angle(c24[0], c24[1] - 30.0, c24[2], ax + sx, ay)), cone_half[24])
         self.assertLess(abs(_rel_angle(*c50, bx, by + 12.0)), cone_half[50])
         self.assertLess(abs(_rel_angle(*c50, ax, ay)), cone_half[50])
         self.assertTrue(1.5 <= math.hypot(bx - c85[0], by - c85[1]) / 50.0 <= 2.6)
+        lamp = root.find(".//s:circle[@fill='url(#light-warm)']", ns)
+        lx, ly, lr = float(lamp.attrib["cx"]), float(lamp.attrib["cy"]), float(lamp.attrib["r"])
+        self.assertLess(math.hypot(ax - lx, ay - ly), lr)
+        self.assertGreater(math.hypot(bx - lx, by - ly), lr)
         for delta in (-cone_half[85], 0.0, cone_half[85]):
             rad = math.radians(c85[2] + delta)
             dx, dy = math.sin(rad), -math.cos(rad)
@@ -2356,15 +2373,17 @@ class Stage1P0HardeningTests(unittest.TestCase):
     def test_p0_2_speech_prose_focus_dedup_and_cut_transition_fixes(self):
         p, src = _load_nhw()
         p["beats"][1].update(quote="谁也别碰这表", line="谁也别碰这表")
-        s0 = p["units"][0]["shots"][0]
+        s0, s1 = p["units"][0]["shots"][0], p["units"][0]["shots"][1]
         s0["steps"][1] = {"action": "林夏抬头直视门廊深影反问，{speech}门廊暗影中寂静无声", "until": s0["seconds"], "speech": ["B02", "谁也别碰这表"]}
         s0.update(cut_on="抢话急促切入瞬间", focus="全程跟焦铜怀表与林夏冷定侧脸")
-        u, _ = _check_pass(self, p, src.replace("在我回来之前，谁也别碰这表。", "谁也别碰这表"))
+        s1["continues"] = []
+        s1["steps"] = [s1["steps"][1]]
+        u, _ = _check_pass(self, p, src.replace("天亮前，都说表没进屋。", "谁也别碰这表"))
         s1_vid = u[0]["shots"][0]["video"]
         for expected in (
             "林夏抬头直视门廊深影反问（参考音频1）：“谁也别碰这表”，门廊暗影中寂静无声",
             "切点：抢话急促切入瞬间，硬切镜头2。",
-            "平稳缓跟半步至矮柜台面落定，全程跟焦铜怀表与林夏冷定侧脸。",
+            "平稳缓跟半步至木柜台面落定，全程跟焦铜怀表与林夏冷定侧脸。",
         ):
             self.assertIn(expected, s1_vid)
         self.assertNotIn("反问，林夏", s1_vid)
@@ -2723,7 +2742,7 @@ class Stage2P1HardeningTests(unittest.TestCase):
         p_sd = _make_plan("Seedance 2.0", dialogue_rule="仅林夏开口")
         p_sd["units"][0]["style"] = p_sd["units"][0]["style"].replace("克制眼神停顿与自然呼吸微变，情绪不外放。", long_perf)
         p_nhw, src_nhw = _load_nhw()
-        p_nhw["units"][0]["style"] = p_nhw["units"][0]["style"].replace("以精准视线停顿、克制呼吸与细微肩颌受力承载内在警觉，收放克制真实。", long_perf)
+        p_nhw["units"][0]["style"] = p_nhw["units"][0]["style"].replace("以精准视线停顿、克制呼吸与细微肩颌受力承载内在警觉，收放真实。", long_perf)
         for plan, src in ((p_sd, SOURCE_TEXT), (p_nhw, src_nhw)):
             _, rep = _check_pass(self, plan, src)
             self.assertTrue(rep["minimum"] == 100 and any("尾段表演字段偏长" in a for a in rep["advisories"]), rep["advisories"])
@@ -2803,7 +2822,7 @@ class Stage2P1HardeningTests(unittest.TestCase):
         self.assertEqual((res_one["errors"], res_one["shots"], res_one["seconds"]), ([], 1, 10.0), res_one)
 
         for bad_tok in ("first_frame", "首尾帧", "视频编辑", "前向延长", "Seedance 2.5", "@img1", "@audio1"):
-            self.assertTrue(any("已取消模式" in e for e in audit_sd26(_fenced(f"{one_blk}\n{bad_tok}"))["errors"]), bad_tok)
+            self.assertTrue(any("全模态参考范围" in e for e in audit_sd26(_fenced(f"{one_blk}\n{bad_tok}"))["errors"]), bad_tok)
         self.assertTrue(any("Seedance 2.0 专用语法" in e for e in audit_sd26(_fenced(one_blk.replace("[视觉锁定]", "[视觉锁定]\n⚠️空间布局\n机位：50mm")))["errors"]))
         self.assertTrue(any("[下单元继承末态]" in e for e in audit_sd26(_fenced(f"{one_blk}\n[下单元继承末态]\n主角站桌旁"))["errors"]))
         many_imgs = " ".join(f"@图片{i}" for i in range(1, 12))
@@ -2862,7 +2881,7 @@ class Stage2P1HardeningTests(unittest.TestCase):
             nhw_rep = json.loads(cli_nhw.stdout)
             self.assertEqual((nhw_rep["pass_text"], nhw_rep["minimum"], nhw_rep["veto"], nhw_rep["revise"]), (True, 100, [], []))
 
-        sd20_prompts = re.findall(r"```text\n(.*?)\n```", read(ROOT / "evals/sample_sd20_prompts.md"), re.S)
+        sd20_prompts = [b for b in re.findall(r"```text\n(.*?)\n```", read(ROOT / "evals/sample_sd20_prompts.md"), re.S) if not b.startswith("【Unit ")]
         self.assertEqual(len(sd20_prompts), 2)
         light_lines = [ln.split("背景与光影：", 1)[1].strip() for pr in sd20_prompts for ln in pr.splitlines() if ln.startswith("背景与光影：")]
         self.assertTrue(len(light_lines) == 5 and not [ln for ln in light_lines if DOF_OPENER_RE.match(ln)])
@@ -2983,7 +3002,7 @@ class RefactorEquivalenceTests(unittest.TestCase):
             self.assertEqual(re.search(r"<script>\s*(.*?)\s*</script>", h_txt, re.S).group(1).strip().replace("\r\n", "\n"), tpl_js)
             for token in (
                 'class="mode-neutral"', 'id="panel-assets"', 'id="panel-state"', 'id="panel-qa"',
-                'id="scrollRail"', 'id="scrollGauge"', 'data-plan="OTS"', 'data-jump-dock="U-01"',
+                'id="scrollRail"', 'id="scrollGauge"', 'data-plan="CU"', 'data-jump-dock="U-01"',
                 'data-focus-unit="U-01"', 'data-theme-toggle="1"', "参考图1", '<input type="checkbox">',
             ):
                 self.assertIn(token, h_txt)
@@ -3009,7 +3028,7 @@ class RefactorEquivalenceTests(unittest.TestCase):
             self.assertEqual((rc, lint_data["errors"], lint_data["review"]), (0, [], []), lint_data)
 
     def test_provenance_and_attribution_consistency(self):
-        author, version, lic, source = "AuteurKit", "1.2.1", "MIT", "https://github.com/AuteurKit/mise-director"
+        author, version, lic, source = "AuteurKit", "1.3.0", "MIT", "https://github.com/AuteurKit/mise-director"
         canonical = f"mise-director v{version} | Author: {author} | License: {lic} | Source: {source}"
         md_comment = f"<!-- provenance: {canonical} -->"
         code_prov = f"# Provenance: mise-director v{version} | Author: {author} | Source: {source}"
@@ -3034,6 +3053,11 @@ class RefactorEquivalenceTests(unittest.TestCase):
             stxt = read(ROOT / script_rel)
             self.assertIn(f"# SPDX-License-Identifier: {lic}", stxt, script_rel)
             self.assertIn(code_prov, stxt, script_rel)
+
+        ci_txt = read(ROOT / ".github/workflows/ci.yml")
+        self.assertIn(code_prov, ci_txt)
+        for ci_req in ("--strict-svg", "sample_sd20_prompts.md", "sample_sd26_prompts.md", "daylight_2d_comedy_sample", "character_asset_lint.py", "vm.Script"):
+            self.assertIn(ci_req, ci_txt)
 
         md_targets = (
             "templates/SHOTLIST.md",
@@ -3247,6 +3271,1105 @@ class RefactorEquivalenceTests(unittest.TestCase):
         p_bad2 = copy.deepcopy(PHOTO)
         p_bad2["units"][0]["blocking_svg"] = {"file": "ok.svg", "bogus": 1}
         _check_veto(self, p_bad2, "未知字段")
+
+
+
+_SD26_PURE_TEXT_MD = (
+    "# 雾海晨茶 · 单镜纯文字测试\n\n"
+    "## U-01（12s · 16:9 · 单镜）\n\n"
+    "```text\n"
+    "[视觉锁定]\n"
+    "现代数字电影实拍质感，清晨海岸乳白晨雾柔光漫射，木屋窗框冷灰木纹与温热瓷杯微弱雾气层次清晰。\n\n"
+    "[单镜时间轴]\n"
+    "[0-12s] 50mm 中景平拍，缓慢横移推近窗前木桌。独居老人双手端稳粗陶茶杯轻轻呷茶，远海晨雾在窗外缓缓散开。<远海低缓潮声与瓷杯轻落木桌轻响>。\n\n"
+    "[全局声场与防脏字]\n"
+    "无对白，持续远海微潮与清晨微风，无背景配乐；画面纯净，无字幕、水印与乱码。\n"
+    "12秒。16:9。\n"
+    "```\n"
+)
+
+
+class TestShotlistCompilerV13(unittest.TestCase):
+    def test_require_style_tristate_and_profile_html_propagation(self):
+        p_lean = copy.deepcopy(PHOTO)
+        for a in p_lean["assets"].values():
+            a["text_only_reason"] = "纯文字提案测试"
+        p_lean["require_style"] = False
+        p_lean["units"][0]["style"] = "风格：真人实拍克制自然光。音频：中文原声对白清晰，室内静谧底噪。音乐：无配乐。禁字幕水印。"
+        _, rep_ok = _check_pass(self, p_lean, SOURCE_TEXT, profile={"model": "neutral", "ratio": "9:16"})
+        self.assertEqual((rep_ok["minimum"], rep_ok["veto"]), (100, []))
+
+        p_strict = copy.deepcopy(p_lean)
+        p_strict.pop("require_style", None)
+        p_strict["units"][0]["style"] = "风格：真人实拍克制自然光。音频：中文原声对白清晰。音乐：无配乐。"
+        _check_veto(self, p_strict, "10字段", SOURCE_TEXT, profile={"model": "neutral", "ratio": "9:16"})
+
+        p_ov = _make_plan("neutral")
+        p_ov.update(fps=24, no_music=True, ref_syntax="index")
+        p_ov["units"][0]["style"] = p_ov["units"][0]["style"].replace("24fps", "30fps").replace("音乐：无配乐。", "音乐：低沉大提琴稀疏单音铺底。")
+        p_ov["assets"]["林夏"]["lock"] = "  重复句。重复句。  "
+        prof = {"model": "neutral", "ratio": "9:16", "fps": 30, "no_music": False, "ref_syntax": "at"}
+        u, r = _check_pass(self, p_ov, profile=prof, ledger="| C01林夏.png |\n| P01旧照.png |\n| S01房间.png |\n")
+        html_txt = sl.render_html(p_ov, u, r)
+        self.assertIn("30fps 含配乐", html_txt)
+        self.assertIn("模型句柄", html_txt)
+        self.assertNotIn("重复句。重复句。", html_txt)
+        self.assertNotIn("重复句。重复句。", markdown(p_ov, u, r))
+
+    def test_non_916_2d_geometry_bounds_and_239_ratio(self):
+        for ratio, medium in (("16:9", "photoreal"), ("9:16", "2d")):
+            p = copy.deepcopy(PHOTO)
+            p.update(ratio=ratio, medium=medium)
+            if medium == "2d":
+                p["units"][0]["style"] = "风格：2D 手绘赛璐璐动画质感。音频：中文原声对白清晰，室内轻柔底噪。音乐：无配乐。禁字幕水印。"
+            for sh in p["units"][0]["shots"]:
+                sh.pop("center", None)
+                sh.pop("heights", None)
+                if medium == "2d":
+                    sh.pop("lens", None)
+            u, r = _check_pass(self, p, SOURCE_TEXT)
+            self.assertNotIn("视觉重心（画幅百分比）", markdown(p, u, r))
+
+        for mut, needle in (
+            (lambda d: (d.__setitem__("ratio", "16:9"), d["units"][0]["shots"][0].__setitem__("center", [120, 50])), "视觉中心出框"),
+            (lambda d: (d.__setitem__("ratio", "16:9"), d["units"][0]["shots"][0].__setitem__("heights", [2.0, 0.5])), "高差上下界倒置"),
+            (lambda d: d["units"][0]["shots"][0].pop("center", None), "9:16 光学镜须标明视觉中心"),
+            (lambda d: (d.__setitem__("ratio", "16:9"), d["units"][0]["shots"][2].update(size="特写", heights=[0.1, 1.65])), "高差"),
+            (lambda d: (d.__setitem__("ratio", "16:9"), d["units"][0]["shots"][2].update(size="特写", heights=[1.4, 1.65], composition="画中特写林夏眼眸与脚边地面鞋跟同框")), "脸和地面冲突"),
+        ):
+            p_bad = _make_plan("neutral")
+            mut(p_bad)
+            _check_veto(self, p_bad, needle, SOURCE_TEXT)
+
+        p_sd169 = _make_plan("Seedance 2.0")
+        p_sd169["ratio"] = "16:9"
+        u_sd, _ = _check_pass(self, p_sd169)
+        bad_vid = u_sd[0]["video"].replace("机位：", "机位：特写，林夏眼眸与脚边地面鞋跟同框，", 1)
+        self.assertTrue(any("近景同时要求读脸与地面" in e for e in audit_unit(u_sd[0]["operator"], bad_vid, ratio="16:9")[0]))
+
+        p_sd239 = _make_plan("Seedance 2.0")
+        p_sd239["ratio"] = "2.39:1"
+        with self.assertRaises(ValueError) as ctx:
+            compile_board(p_sd239, SOURCE_TEXT)
+        self.assertIn("21:9", str(ctx.exception))
+
+        p_n239 = _make_plan("neutral")
+        p_n239["ratio"] = "2.39:1"
+        u239, r239 = _check_pass(self, p_n239)
+        self.assertIn("API 投放映 21:9", markdown(p_n239, u239, r239))
+        self.assertIn("API 投放映 21:9", sl.render_html(p_n239, u239, r239))
+
+    def test_acting_inline_exemptions_and_combat_ms_calibration(self):
+        # Medium-full silent exempt; talking still requires face
+        p_mf = copy.deepcopy(PHOTO)
+        p_mf["units"][0]["shots"][0].update(size="中全景", faces=[], looks=[])
+        p_mf["units"][0]["shots"][0].pop("acting", None)
+        p_mf["units"][0]["shots"][0].pop("no_face_reason", None)
+        _check_pass(self, p_mf, SOURCE_TEXT)
+
+        p_mft = copy.deepcopy(PHOTO)
+        p_mft["units"][0]["shots"][2].update(size="中全景", faces=[], looks=[])
+        p_mft["units"][0]["shots"][2].pop("acting", None)
+        _check_veto(self, p_mft, "画内发声者或主动视线缺微表演", SOURCE_TEXT)
+
+        # Inline default advisory on >=3.0s CU dialogue, exempted under fast pace & 2d; SD2.0 remains separate
+        p_cu = copy.deepcopy(PHOTO)
+        p_cu.pop("micro_acting_mode", None)
+        s2 = p_cu["units"][0]["shots"][2]
+        s2.pop("acting", None)
+        s2["seconds"] = 3.2
+        s2["steps"] = [{"until": 3.2, "action": "林夏指尖微顿轻按桌沿缓缓抬眼低声说：{speech}", "speech": ["C", "我回来了。"]}]
+        p_cu["seconds"] = p_cu["units"][0]["seconds"] = round(sum(float(sh["seconds"]) for sh in p_cu["units"][0]["shots"]), 2)
+        _, rep_cu = _check_pass(self, p_cu, SOURCE_TEXT)
+        self.assertTrue(any("长近景/特写画内对白省略独立 acting" in a for a in rep_cu["advisories"]), rep_cu["advisories"])
+        for overrides in ({"pace": "fast"}, {"medium": "2d", "pace": "normal"}):
+            p_ex = copy.deepcopy(p_cu)
+            p_ex.update(overrides)
+            _, rep_ex = _check_pass(self, p_ex, SOURCE_TEXT)
+            self.assertFalse(any("长近景/特写画内对白省略独立 acting" in a for a in rep_ex["advisories"]), rep_ex["advisories"])
+
+        p_sd20_sep = _make_plan("Seedance 2.0", dialogue_rule="仅林夏开口")
+        p_sd20_sep.pop("micro_acting_mode", None)
+        p_sd20_sep["units"][0]["shots"][2].pop("acting", None)
+        _check_veto(self, p_sd20_sep, "逐人覆盖", SOURCE_TEXT)
+
+        for bad_act in ("林夏站着说话：{speech}", "林夏抬头开口：{speech}"):
+            p_st = copy.deepcopy(PHOTO)
+            p_st.pop("micro_acting_mode", None)
+            p_st["units"][0]["shots"][2].pop("acting", None)
+            p_st["units"][0]["shots"][2]["steps"] = [{"until": 3.0, "action": bad_act, "speech": ["C", "我回来了。"]}]
+            _check_veto(self, p_st, "inline 融演模式下动作栏缺在场角色可见表演行为", SOURCE_TEXT)
+
+        # Silent combat MS faces=[] -> cost=0 advisory; calm or talking combat MS -> hard veto
+        p_cb = _make_plan("neutral")
+        p_cb["units"][0]["shots"][0].update(
+            size="中景", faces=[], acting=None, looks=[["林夏", "旧照", "右"]],
+            steps=[{"until": 2.0, "action": "林夏猛然扑向桌边翻滚闪避劈砍，抓起护身物稳住重心", "changes": ["林夏"]}],
+        )
+        p_cb["units"][0]["shots"][0].pop("no_face_reason", None)
+        _, rep_cb = _check_pass(self, p_cb)
+        self.assertTrue(any("无对白动作中景设 faces=[]" in a for a in rep_cb["advisories"]), rep_cb["advisories"])
+
+        p_calm = copy.deepcopy(p_cb)
+        p_calm["units"][0]["shots"][0]["steps"] = [{"until": 2.0, "action": "林夏安静走到桌边停顿半拍望向前方", "changes": ["林夏"]}]
+        _check_veto(self, p_calm, "画内发声者或主动视线缺微表演")
+
+        p_dlg = _make_plan("neutral")
+        p_dlg["units"][0]["shots"][2].update(
+            size="中景", faces=[], acting=None,
+            steps=[
+                {"until": 1.0, "action": "林夏翻滚闪避劈砍后站稳"},
+                {"until": 2.2, "action": "她急喘开口", "speech": ["C", "我回来了。"], "delivery": "短促"},
+                {"until": 3.0, "action": "她退后一步格挡"},
+            ],
+        )
+        _check_veto(self, p_dlg, "画内发声者或主动视线缺微表演")
+
+        # Multi-face inline: dialogue warns, silent combat suppresses redundant advisory
+        p_2p = _make_plan("neutral")
+        p_2p["micro_acting_mode"] = "inline"
+        p_2p["assets"]["陈伯"] = {"kind": "image", "lock": "花白短发，深灰夹克", "file": "chen.png", "role": "配角"}
+        p_2p["voices"]["陈伯"] = "沉冷男声"
+        sc_id = p_2p["units"][0]["scene"]
+        p_2p["scenes"][sc_id]["opening"]["陈伯"] = "立于桌旁"
+        for sh in p_2p["units"][0]["shots"]:
+            sh["in"]["陈伯"] = sh["out"]["陈伯"] = "立于桌旁"
+        p_2p["units"][0]["shots"][2].update(
+            acting=None, visible=["林夏", "陈伯", "旧照"], screen={"陈伯": "左", "林夏": "右"},
+            looks=[["林夏", "陈伯", "左"], ["陈伯", "林夏", "右"]], faces=["林夏", "陈伯"],
+            steps=[{"until": 3.0, "action": "林夏缓缓抬头看着陈伯开口说：{speech}", "speech": ["C", "我回来了。"]}],
+        )
+        _, rep_2p = _check_pass(self, p_2p)
+        self.assertTrue(any("多人可读面孔镜省略独立 acting" in a for a in rep_2p["advisories"]), rep_2p["advisories"])
+
+        p_2p["units"][0]["shots"][0].update(
+            acting=None, visible=["林夏", "陈伯", "旧照"], faces=["林夏", "陈伯"], screen={"林夏": "右", "陈伯": "左"},
+            steps=[{"until": 2.0, "action": "陈伯挥拳猛扑，林夏闪避格挡后翻滚退到桌前", "changes": ["林夏"]}],
+        )
+        p_2p["units"][0]["shots"][2]["acting"] = {
+            "林夏": {"cue": "开口前", "response": "指节收紧"}, "陈伯": {"cue": "闻言", "response": "眉心微压"},
+        }
+        _, rep_cb2 = _check_pass(self, p_2p)
+        self.assertFalse(any("多人可读面孔镜省略独立 acting" in a for a in rep_cb2["advisories"]), rep_cb2["advisories"])
+
+    def test_short_siding_mirror_reflection_and_rule_b(self):
+        # Dual-person same-side short-siding + in-frame look still catches axis flip
+        p = copy.deepcopy(PHOTO)
+        p["assets"]["陈默"] = {"kind": "image", "lock": "深灰风衣男子"}
+        p["assets"]["苏敏"] = {"kind": "image", "lock": "浅灰大衣女子"}
+        p["scenes"]["1-1"]["opening"].update(陈默="桌旁站立", 苏敏="门旁站立")
+        for sh in p["units"][0]["shots"]:
+            sh["in"].update(陈默="桌旁站立", 苏敏="门旁站立")
+            sh["out"].update(陈默="桌旁站立", 苏敏="门旁站立")
+            sh["visible"] = list(dict.fromkeys([*sh["visible"], "陈默", "苏敏"]))
+        s0, s1, s2 = p["units"][0]["shots"]
+        s0.update(screen={"林夏": "左", "陈默": "右"}, faces=["林夏", "陈默"], looks=[["林夏", "苏敏", "右"], ["陈默", "苏敏", "右"]],
+                  composition="画左林夏与画右陈默面向画右苏敏方向，左下旧照留一掌空隙")
+        s0["acting"]["陈默"] = {"cue": "门轴轻响时", "response": "肩线微沉目光盯住门侧"}
+        s1.update(
+            screen={"林夏": "右", "陈默": "右"}, faces=["林夏", "陈默"], looks=[["林夏", "苏敏", "右"], ["陈默", "苏敏", "右"]],
+            composition="过画左苏敏虚焦肩缘，林夏与陈默同收画右短边齐望画右苏敏方向，画左留大片空廊负空间，左下露旧照纸角",
+            focus="旧照纸角与林夏陈默侧脸",
+            acting={"林夏": {"cue": "指尖落定纸角时", "response": "眼尾微收望向画右"}, "陈默": {"cue": "林夏抬眼时", "response": "下颌微紧同望画右"}},
+        )
+        s1.pop("detail", None)
+        s2.update(screen={"林夏": "左", "陈默": "右"}, faces=["林夏", "陈默"], looks=[["林夏", "苏敏", "右"], ["陈默", "苏敏", "右"]],
+                  composition="画左林夏与画右陈默稳立望向画右，桌面旧照静卧左下")
+        s2["acting"]["陈默"] = {"cue": "林夏低声开口时", "response": "嘴角收平目光保持凝视"}
+        _, rep = _check_pass(self, p, SOURCE_TEXT)
+        self.assertTrue(any("同轴同侧多人短边构图" in a for a in rep["advisories"]), rep["advisories"])
+
+        p_inframe = copy.deepcopy(p)
+        p_inframe["units"][0]["shots"][1]["looks"] = [["林夏", "陈默", "右"], ["陈默", "苏敏", "右"]]
+        _check_veto(self, p_inframe, "屏位翻转缺移动依据", SOURCE_TEXT)
+
+        # Mirror/storefront reflection vs background rearview mirror prop
+        p_glass = _make_plan("neutral")
+        p_glass["assets"]["陈默"] = {"kind": "image", "file": "C02陈默.png", "role": "C02 路人", "lock": "深灰风衣男子"}
+        p_glass["units"][0]["shots"][0].update(
+            visible=["林夏", "旧照", "陈默"], screen={"林夏": "左", "陈默": "右"},
+            composition="林夏居画左站在街边，玻璃橱窗反光映出画右的陈默，林夏看向橱窗反光里的陈默",
+            looks=[["林夏", "陈默", "左"]],
+        )
+        p_glass["units"][0]["shots"][1]["moved"] = ["林夏"]
+        _check_pass(self, p_glass)
+
+        p_bg = copy.deepcopy(p_glass)
+        p_bg["units"][0]["shots"][0]["composition"] = "车内前排中景，林夏居画左、车窗旁的陈默居画右，前方后视镜挂着平安符装饰"
+        _check_veto(self, p_bg, "林夏 看向错误方向 陈默")
+
+        # Rule B "左右镜像" vetoed in both shotlist and sd20_lint
+        p_rb = _make_plan("neutral")
+        p_rb["units"][0]["shots"][0]["angle"] = "反向平拍左右镜像"
+        _check_veto(self, p_rb, "左右镜像")
+        op, vid, _ = _sample_unit()
+        self.assertTrue(any("左右镜像" in e for e in audit_unit(op, vid.replace("齐眼中近景", "反向平拍左右镜像齐眼中近景"), strict_style=True)[0]))
+
+    def test_oner_phases_zoom_projection_and_character_filter(self):
+        p_oner = _make_plan("neutral")
+        p_oner["units"][0]["shots"][0]["move"] = "起幅固定机位两秒，门开即平稳横移跟拍，至窗前缓慢推近至特写"
+        _check_pass(self, p_oner)
+
+        for bad_mv in ("固定机位环绕人物跟拍", "固定机位急速甩镜", "固定机位，前后摇摄", "固定机位，同时向后拉远", "固定机位，同时顺便推近"):
+            p_bad = _make_plan("neutral")
+            p_bad["units"][0]["shots"][0]["move"] = bad_mv
+            _check_veto(self, p_bad, "机位固定和机械运动冲突")
+
+        p_z = _make_plan("neutral")
+        p_z["ratio"] = "16:9"
+        p_z["units"][0]["shots"][0].update(lens="24-70mm变焦镜头，F2.8", projection={"gate_mm": 36.0, "points": [[0.65, 0.0, 2.0]]})
+        _check_veto(self, p_z, "超出视锥")
+
+        p_half = _make_plan("neutral")
+        p_half["units"][0]["shots"][0]["projection"] = {"sensor_w_mm": 20.25, "points": [[0.0, 0.0, 2.0]]}
+        _check_veto(self, p_half, "sensor_w_mm 与 sensor_h_mm 须成对填写")
+
+        # Single person + prop in profile mode skips multi-person projection; two characters omitting one from screen still veto
+        prof, ledger = {"model": "neutral", "ratio": "9:16"}, "| C01林夏.png |\n| P01旧照.png |\n| S01房间.png |\n"
+        p_prop = _make_plan("neutral")
+        p_prop["units"][0]["shots"][0].pop("projection", None)
+        p_prop["units"][0]["shots"][0].update(visible=["林夏", "旧照"], screen={"林夏": "中", "旧照": "右"}, screen_end={"林夏": "中", "旧照": "右"})
+        _check_pass(self, p_prop, profile=prof, ledger=ledger)
+
+        p_two = _make_plan("neutral")
+        p_two["assets"]["陈伯"] = {"kind": "image", "file": "C02陈伯.png", "role": "C02 管家", "lock": "花白短发，深灰中山装"}
+        sc_k = p_two["units"][0]["scene"]
+        p_two["scenes"][sc_k]["opening"]["陈伯"] = "立于门边"
+        for sh in p_two["units"][0]["shots"]:
+            sh["in"]["陈伯"] = sh["out"]["陈伯"] = "立于门边"
+        p_two["units"][0]["shots"][0].pop("projection", None)
+        p_two["units"][0]["shots"][0].update(visible=["林夏", "陈伯"], screen={"林夏": "中"})
+        _check_veto(self, p_two, "多人镜缺视锥边界点", profile=prof, ledger=ledger + "| C02陈伯.png |\n")
+
+    def test_visual_insert_montage_order_and_true_jcut(self):
+        # 1) visual_insert pure shot + null owns/continues + speech/binding veto
+        p_vi = copy.deepcopy(PHOTO)
+        ins = copy.deepcopy(p_vi["units"][0]["shots"][1])
+        ins.pop("owns", None)
+        ins.pop("continues", None)
+        ins.pop("in", None)
+        ins.update(
+            visual_insert=True, seconds=1.5, faces=[], looks=[], visible=["旧照"], screen={},
+            out=copy.deepcopy(p_vi["units"][0]["shots"][0]["out"]),
+            purpose="以静物空镜放大归家前的沉寂气口", reason="特写静物停留制造情绪悬停",
+            steps=[{"until": 1.5, "action": "台灯微暖光晕静落泛黄旧照与暗木桌面尘埃"}],
+            cut="静物停顿后切入拾起旧照",
+        )
+        p_vi["units"][0]["shots"].insert(1, ins)
+        p_vi["seconds"] = p_vi["units"][0]["seconds"] = round(sum(float(sh["seconds"]) for sh in p_vi["units"][0]["shots"]), 2)
+        u_vi, r_vi = _check_pass(self, p_vi, SOURCE_TEXT)
+        self.assertIn("视觉插镜（无对应原文节拍）", markdown(p_vi, u_vi, r_vi))
+        html_vi = sl.render_html(p_vi, u_vi, r_vi)
+        self.assertIn("视觉插镜", html_vi)
+        self.assertEqual(html_parity_check([x["video"] for x in u_vi], html_vi)[0], [])
+
+        p_null_ok = copy.deepcopy(p_vi)
+        p_null_ok["units"][0]["shots"][1].update(owns=None, continues=None)
+        _check_pass(self, p_null_ok, SOURCE_TEXT)
+
+        for mut, needle in (
+            (lambda d: d["units"][0]["shots"][1].__setitem__("steps", [{"until": 1.5, "action": "画外声响起：{speech}", "speech": ["C", "我回来了。"]}]), "visual_insert 纯视觉插镜不可夹带对白"),
+            (lambda d: d["units"][0]["shots"][1].__setitem__("owns", ["B"]), "visual_insert 纯视觉插镜不可同时绑定"),
+            (lambda d: d["units"][0]["shots"][1].__setitem__("j_cut", ["C"]), "visual_insert 纯视觉插镜不可同时绑定"),
+        ):
+            bad = copy.deepcopy(p_vi)
+            mut(bad)
+            _check_veto(self, bad, needle, SOURCE_TEXT)
+        p_null_bad = copy.deepcopy(PHOTO)
+        p_null_bad["units"][0]["shots"][0]["owns"] = None
+        _check_veto(self, p_null_bad, "缺新增信息或重复主体", SOURCE_TEXT)
+
+        # 2) Parallel cross-cutting montage_order (neutral + SD2.6 --montage-order)
+        src_m = "场 S1 书房\n林夏拆开封条。\n>`钥匙在我手里。`\n林夏合上抽屉。\n\n场 S2 走廊\n陈伯推开铁门。\n>`门已经锁死了。`\n"
+        p_m = _make_plan("neutral")
+        p_m.update(montage_order=True, seconds=8)
+        p_m["assets"]["陈伯"] = {"kind": "image", "file": "C02陈伯.png", "role": "C02 管家", "lock": "花白短发，深灰中山装"}
+        p_m["assets"]["走廊"] = {"kind": "image", "file": "S02走廊.png", "role": "S02 走廊场景", "lock": "窄长石砖走廊"}
+        p_m["voices"]["陈伯"] = "低沉老年男中音"
+        p_m["scenes"] = {
+            "S1": {"where": "深夜书房", "conflict": "林夏拆封取证", "turn": "复原抽屉", "look": "书房暖黄台灯照亮深木桌面", "asset": "房间", "opening": {"林夏": "立于书桌前"}},
+            "S2": {"where": "昏暗石砖走廊", "conflict": "陈伯封锁走廊", "turn": "铁门反锁", "look": "走廊冷绿吊灯照亮石砖墙面", "asset": "走廊", "opening": {"陈伯": "手握门把"}},
+        }
+        p_m["beats"] = [
+            {"id": "B1", "scene": "S1", "quote": "林夏拆开封条。\n>`钥匙在我手里。`", "speaker": "林夏", "line": "钥匙在我手里。"},
+            {"id": "B2", "scene": "S1", "quote": "林夏合上抽屉。"},
+            {"id": "B3", "scene": "S2", "quote": "陈伯推开铁门。\n>`门已经锁死了。`", "speaker": "陈伯", "line": "门已经锁死了。"},
+        ]
+        p_m["units"][0].update(scene="S1", extra_scenes=["S2"], seconds=8, layout="书房与走廊平行交叉剪辑：书房暖灯木桌在前，石砖走廊冷灯铁门在后。")
+        s1 = copy.deepcopy(p_m["units"][0]["shots"][0])
+        s1.update(
+            owns=["B1"], seconds=3, visible=["林夏"], faces=["林夏"], screen={"林夏": "左"}, screen_end={"林夏": "左"},
+            looks=[["林夏", "抽屉", "前"]], axis="书桌前侧", composition="林夏居画左俯身拆封条", focus="林夏手部与封条",
+            steps=[{"until": 3.0, "action": "林夏拆开封条低声道：{speech}", "speech": ["B1", "钥匙在我手里。"], "changes": ["林夏"]}],
+            acting={"林夏": {"cue": "拆开封条瞬间", "response": "指尖微顿，眉梢轻压"}}, cut="拆封完成硬切走廊",
+            **{"in": {"林夏": "立于书桌前"}, "out": {"林夏": "已拆开封条"}},
+        )
+        s1.pop("read_point", None)
+        s1.pop("projection", None)
+        s2 = copy.deepcopy(s1)
+        s2.update(
+            owns=["B3"], seconds=3, visible=["陈伯"], faces=["陈伯"], screen={"陈伯": "右"}, screen_end={"陈伯": "右"},
+            looks=[["陈伯", "铁门", "左"]], axis="走廊砖墙侧", bridge="平行剪辑跨空间切至走廊",
+            size="中景", lens="35mm广角定焦，F2.8", angle="平拍铁门", composition="陈伯居画右推门",
+            move="固定机位", focus="陈伯与铁门门锁", reason="建立双线平行压迫", purpose="揭示外部封锁已落锁",
+            light="走廊冷绿顶灯斜照铁门", cut="落锁声桥切回书房",
+            steps=[{"until": 3.0, "action": "陈伯推开铁门沉声道：{speech}", "speech": ["B3", "门已经锁死了。"]}],
+            acting={"陈伯": {"cue": "铁门合拢瞬间", "response": "下颌微收，目光投向门锁"}},
+            **{"in": {"林夏": "已拆开封条"}, "out": {"林夏": "已拆开封条"}},
+        )
+        s3 = copy.deepcopy(s1)
+        s3.update(
+            owns=["B2"], seconds=2, visible=["林夏"], faces=["林夏"], screen={"林夏": "左"}, screen_end={"林夏": "左"},
+            looks=[["林夏", "抽屉", "下"]], axis="书桌前侧", bridge="平行剪辑切回书房",
+            size="近景", lens="85mm定焦，F2.0", angle="俯角平拍", composition="林夏双手居画中偏左合上抽屉",
+            move="固定机位", focus="合拢的抽屉缝", reason="收束书房动作闭环", purpose="确认抽屉已复原隐藏证据",
+            light="暖黄台灯勾亮手背轮廓", cut="",
+            steps=[{"until": 2.0, "action": "林夏缓缓合上木桌抽屉", "sfx": "木屉轻合声", "changes": ["林夏"]}],
+            **{"in": {"林夏": "已拆开封条"}, "out": {"林夏": "抽屉已合上"}},
+        )
+        s3.pop("acting", None)
+        p_m["units"][0]["shots"] = [s1, s2, s3]
+        self.assertEqual(_check_pass(self, p_m, src_m)[1]["minimum"], 100)
+
+        p_no = copy.deepcopy(p_m)
+        p_no.pop("montage_order")
+        _check_veto(self, p_no, "节拍未按序唯一归属", src_m)
+
+        p_miss = copy.deepcopy(p_m)
+        p_miss["units"][0]["shots"][2].update(owns=[], continues=["B1"])
+        _check_veto(self, p_miss, "节拍未按序唯一归属", src_m)
+
+        p_alt = copy.deepcopy(p_m)
+        p_alt["units"][0]["shots"][1]["steps"][0]["speech"] = ["B3", "门已经打开了。"]
+        _check_veto(self, p_alt, "对白未逐字复原", src_m)
+
+        src_split = "场 S1\n>`钥匙在我手里，你别想带走。`\n场 S2\n>`门已经锁死了。`\n"
+        sd26_m = (
+            "## U-01（12s · 16:9）\n\n```text\n[视觉锁定]\n写实实拍质感，24fps。\n\n[多镜头时间轴]\n"
+            "[0-4s] 镜头1（中景）：陈伯沉声道：{门已经锁死了。}\n"
+            "[4-8s] 镜头2（近景）：林夏低声道：{钥匙在我手里，}\n"
+            "[8-12s] 镜头3（特写）：林夏抬眸冷道：{你别想带走。}\n\n"
+            "[全局声场与防脏字]\n中文普通话对白清晰，无背景配乐，无字幕无水印。\n12秒。16:9。\n```\n"
+        )
+        self.assertEqual(audit_sd26(sd26_m, script=src_split, montage_order=True)["errors"], [])
+        self.assertTrue(any("定稿原文不符" in e for e in audit_sd26(sd26_m, script=src_split, montage_order=False)["errors"]))
+        self.assertTrue(any("定稿原文不符" in e for e in audit_sd26(sd26_m.replace("锁死了", "打开了"), script=src_split, montage_order=True)["errors"]))
+
+        # 3) True J-cut pre-lap vs invalid J-cut targets
+        p_jc = _make_plan("neutral")
+        src_jc = SOURCE_TEXT.replace("我回来了。", "我回来了，妈。")
+        p_jc["beats"][2].update(quote="低声说：“我回来了，妈。”", line="我回来了，妈。")
+        p_jc["units"][0]["shots"][1].update(
+            j_cut=["C"], offscreen=["林夏"],
+            steps=[
+                {"until": 1.0, "action": "指尖落上磨毛纸角", "sfx": "纸边轻擦木面", "changes": ["旧照"]},
+                {"until": 2.0, "action": "指尖停在纸角，画外先声响起", "speech": ["C", "我回来了，"]},
+            ],
+        )
+        p_jc["units"][0]["shots"][2]["steps"][1] = {"until": 2.2, "action": "林夏抬眼看向桌前", "speech": ["C", "妈。"], "delivery": "轻声接完"}
+        u_jc, rep_jc = _check_pass(self, p_jc, src_jc)
+        self.assertEqual(rep_jc["minimum"], 100, rep_jc)
+        self.assertIn("前声C", markdown(p_jc, u_jc, rep_jc))
+        self.assertIn("前声C", sl.render_html(p_jc, u_jc, rep_jc))
+
+        p_bad_jc = copy.deepcopy(p_jc)
+        p_bad_jc["units"][0]["shots"][2]["j_cut"] = ["C"]
+        _check_veto(self, p_bad_jc, "已被当前或前镜归属", src_jc)
+
+        p_nd = _make_plan("neutral")
+        p_nd["units"][0]["shots"][0]["j_cut"] = ["B"]
+        _check_veto(self, p_nd, "无对白，仅对白先声可使用 j_cut")
+
+    def test_plan_b_off_prompt_and_same_cmd_html_out_verify(self):
+        p = _make_plan("neutral")
+        p["units"][0]["plan_b"] = "若单镜动作漂移，拆分为 2 镜 <先定景再切近景> & 保留末态。"
+        p["units"][0]["shots"][0]["plan_b"] = "改为固定机位推近，避免手持抖动 <Plan-B>。"
+        units, rep = _check_pass(self, p)
+        md, page = markdown(p, units, rep), sl.render_html(p, units, rep)
+        self.assertIn("> **Plan B 拆镜预案**：若单镜动作漂移", md)
+        self.assertIn("Plan B 拆镜预案　改为固定机位推近", md)
+        self.assertIn("&lt;先定景再切近景&gt; &amp; 保留末态", page)
+        self.assertIn("&lt;Plan-B&gt;", page)
+        self.assertNotIn("Plan B", units[0]["video"])
+        self.assertEqual(html_parity_check([u["video"] for u in units], page)[0], [])
+
+        nhw_args = ("shotlist.py", ROOT / "evals/neutral_happywan_sample.json", "--source", ROOT / "evals/neutral_happywan_sample.txt")
+        with _tmp_files({"plan.json": json.dumps(p, ensure_ascii=False), "src.txt": SOURCE_TEXT}) as d:
+            out_md, out_h = d / "nested/md/board.md", d / "nested/html/same.html"
+            cp = _run_script(*nhw_args, "--html-out", out_h, "--verify-html", out_h)
+            self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
+            self.assertTrue(out_h.is_file() and json.loads(cp.stdout)["veto"] == [])
+
+            bad_h, blocked_h = d / "bad.html", d / "blocked.html"
+            bad_h.write_text(read(out_h).replace("空间布局（", "篡改布局（", 1), encoding="utf-8")
+            self.assertEqual(_run_script(*nhw_args, "--html-out", blocked_h, "--verify-html", bad_h).returncode, 1)
+            self.assertFalse(blocked_h.exists())
+
+            cp_mk = _run_script("shotlist.py", d / "plan.json", "--source", d / "src.txt", "--out", out_md, "--html-out", d / "nested/h2/b.html")
+            self.assertEqual(cp_mk.returncode, 0, cp_mk.stdout + cp_mk.stderr)
+            self.assertTrue(out_md.is_file() and (d / "nested/h2/b.html").is_file())
+
+    def test_malformed_json_graceful_veto_and_no_pillow_fallback(self):
+        p = _make_plan("neutral")
+        p["assets"]["林夏"]["prompt"] = "3:4 竖版单人定妆照，平视正面，深蓝旧棉衣。"
+        u, r = _check_pass(self, p)
+        self.assertIn("3:4 竖版单人定妆照", sl.render_html(p, u, r))
+
+        with _tmp_files({"C01林夏.png": "fake-png"}) as d:
+            orig_img = sl.Image
+            try:
+                sl.Image = None
+                thumbs = sl._build_html_thumbs(p, asset_dirs=[d])
+                self.assertEqual(thumbs["林夏"]["status"], "no_pillow")
+                self.assertIn("未安装 Pillow", thumbs["林夏"]["note"])
+            finally:
+                sl.Image = orig_img
+
+        mutations = [
+            lambda d: d["units"][0]["shots"][0].__setitem__("center", [50]),
+            lambda d: d["units"][0]["shots"][0].__setitem__("heights", "bad"),
+            lambda d: d["units"][0]["shots"][0].__setitem__("looks", [["林夏", "旧照"]]),
+            lambda d: d["units"][0]["shots"][2]["acting"]["林夏"].pop("response"),
+            lambda d: d["units"][0]["shots"][2]["steps"][1].__setitem__("speech", ["UNKNOWN_BEAT", "词"]),
+            lambda d: d["units"][0].__setitem__("scene", "MISSING_SCENE"),
+            lambda d: d["units"][0]["shots"][0].__setitem__("detail", {"林夏": "不存在变体"}),
+            lambda d: d["units"][0]["shots"][0].__setitem__("steps", "bad"),
+            lambda d: d["units"][0]["shots"][0].__setitem__("steps", [{"until": 2.0}]),
+            lambda d: d["units"][0]["shots"][0]["steps"][0].__setitem__("until", "abc"),
+            lambda d: d["units"][0]["shots"][0].__setitem__("visible", None),
+            lambda d: d["units"][0]["shots"][0].__setitem__("detail", ["bad"]),
+            lambda d: d["beats"][0].pop("quote"),
+            lambda d: d["units"][0]["shots"][0]["steps"][0].__setitem__("changes", 123),
+            lambda d: d["units"][0]["shots"][0].__setitem__("projection", {"gate_mm": "bad", "points": [[0, 0, 2]]}),
+        ]
+        for idx, mut in enumerate(mutations):
+            bad = _make_plan("neutral")
+            mut(bad)
+            _, rep_m = compile_board(bad, SOURCE_TEXT)
+            self.assertFalse(rep_m["pass_text"], (idx, rep_m))
+            self.assertTrue(rep_m["veto"], (idx, rep_m))
+
+    def test_regex_serialization_craft_summary_and_multilingual_speech(self):
+        # Craft summary >3500 chars emits zero Goodhart warning
+        p_big = copy.deepcopy(PHOTO)
+        p_big["units"][0]["layout"] += "\n" + ("旧木桌与台灯映出暖色阴影与纸边肌理。" * 180)
+        u_cs = _check_pass(self, p_big, SOURCE_TEXT)[1]["craft_summary"]["units"][0]
+        self.assertGreater(u_cs["chars"], 3500)
+        self.assertFalse(any("偏高" in o for o in u_cs["observations"]), u_cs["observations"])
+
+        # PLACEHOLDER / Review.clean / _format_move_line / serialize_shot / pic_clean / OTS label
+        p = _make_plan("neutral")
+        p["units"][0]["shots"][0]["steps"][0]["action"] = "林夏与来人同上台阶后再同上山路，停步望向桌面"
+        p["units"][0]["shots"][0].update(angle="对镜", size="中景")
+        p["units"][0]["shots"][2].update(angle="过肩平拍", size="中近景")
+        p["beats"][2]["quote"] = "我回来了。"
+        u_p, r_p = _check_pass(self, p)
+        self.assertIn("对镜中景", u_p[0]["shots"][0]["video"])
+        html_p = sl.render_html(p, u_p, r_p)
+        self.assertIn("（同上对白）", html_p)
+        self.assertNotIn("同上英文对白", html_p)
+        self.assertIn('data-plan="OTS"', html_p)
+
+        p_bad = _make_plan("neutral")
+        p_bad["units"][0]["shots"][0]["light"] = "同上"
+        _check_veto(self, p_bad, "占位内容")
+
+        rev = Review()
+        rev.at("T")
+        self.assertEqual(rev.clean("笃。笃。笃。", check_vague=False), "笃。笃。笃。")
+        self.assertEqual(rev.clean("别走。别走。", check_vague=False), "别走。别走。")
+        self.assertEqual(rev.clean("重复句。重复句。", check_vague=False), "重复句。")
+        self.assertEqual(_format_move_line("固定机位", "画面清晰保持双人动作同清"), "固定机位，画面清晰保持双人动作同清")
+        self.assertEqual(_format_move_line("固定机位", "清晰定格小满挑眉"), "固定机位，清晰定格小满挑眉")
+
+        p_sd = _make_plan("Seedance 2.0")
+        p_sd["units"][0]["shots"][0].update(angle="双人镜", size="中景", composition="林夏与旧照置于木桌前", looks=[["林夏", "旧照", "右"], ["林夏", "窗框", "右"]])
+        u_sd, _ = _check_pass(self, p_sd)
+        self.assertIn("双人中景", u_sd[0]["shots"][0]["video"])
+        self.assertNotIn("双人镜中景", u_sd[0]["shots"][0]["video"])
+        self.assertEqual(u_sd[0]["shots"][0]["video"].count("林夏面朝画右"), 1)
+
+        p_gz = _make_plan("neutral")
+        p_gz["assets"]["周远"] = {"kind": "image", "lock": "周远三十岁灰大衣", "file": "zhou.png", "role": "配角"}
+        p_gz["units"][0]["shots"][0]["steps"][0]["action"] = "林夏视线钉向周远，停顿半拍等周远表态后再回望周远"
+        _check_pass(self, p_gz)
+        self.assertIsNotNone(re.search(sd20_lint.REL_DUR_PREFIX + r"$", "林夏停步陷入"))
+
+        # Multilingual non-SAPI speech overrun & accented Latin preservation & cursor isolation
+        for sample_line in ("안녕하세요 지금 바로 출발해야 합니다", "これはとても長いテスト台詞です確認してください", "1234567890"):
+            p_ml = _make_plan("neutral")
+            src_ml = SOURCE_TEXT.replace("我回来了。", sample_line)
+            p_ml["beats"][2].update(quote=f"低声说：“{sample_line}”", line=sample_line)
+            p_ml["units"][0]["shots"][2]["steps"][1] = {"until": 1.1, "action": "林夏抬头开口", "speech": ["C", sample_line], "delivery": "急促"}
+            p_ml["units"][0]["shots"][2]["steps"][2] = {"until": 3.0, "action": "她定住看向前方"}
+            _, rep_ml = compile_board(p_ml, src_ml)
+            self.assertTrue(any("纸面口播严重超窗" in v for v in rep_ml["veto"]) and any("非中英或纯数字" in a for a in rep_ml["advisories"]), rep_ml)
+
+        for accent_line in ("C'est déjà réglé.", "¿Cómo estás?", "naïve résumé"):
+            p_ac = _make_plan("neutral")
+            src_ac = SOURCE_TEXT.replace("我回来了。", accent_line)
+            p_ac["beats"][2].update(quote=f"低声说：“{accent_line}”", line=accent_line)
+            p_ac["units"][0]["shots"][2]["steps"][1] = {"until": 1.6, "action": "林夏抬头开口", "speech": ["C", accent_line], "delivery": "平静"}
+            p_ac["units"][0]["shots"][2]["steps"][2] = {"until": 3.0, "action": "她定住看向前方"}
+            _, rep_ac = _check_pass(self, p_ac, src_ac)
+            self.assertFalse(any("非中英或纯数字" in a for a in rep_ac["advisories"]), rep_ac["advisories"])
+
+        p_cur = _make_plan("neutral")
+        p_cur["beats"][1]["quote"] = "这里有一处不存在的错字原文。"
+        _, rep_cur = compile_board(p_cur, SOURCE_TEXT)
+        self.assertTrue(any("B 原文缺失" in v for v in rep_cur["veto"]) and not any("C 原文缺失" in v for v in rep_cur["veto"]))
+
+    def test_independent_audio_only_and_unified_pink_light(self):
+        p = _make_plan("neutral", with_audio=True)
+        for nm in ("林夏", "旧照", "房间"):
+            p["assets"][nm].pop("file", None)
+        u, r = _check_pass(self, p)
+        self.assertEqual((r["veto"], u[0]["ref_meta"]["counts"]), ([], {"image": 0, "video": 0, "audio": 1}))
+        self.assertTrue(any("音频参考缺少图像或视频输入" in e for e in check_ref_caps([0, 0, 1], (9, 3, 3), 12)))
+
+        p_pl = _make_plan("Seedance 2.0")
+        p_pl["units"][0]["shots"][0]["light"] = "午后明亮日光，空气洁净通透无雾"
+        _, r_pl = compile_board(p_pl, SOURCE_TEXT)
+        self.assertTrue(any("−4" in n and "负向排雾或排补光词" in n for n in r_pl["revise"]), r_pl["revise"])
+
+
+class TestSd26AndSvgContracts(unittest.TestCase):
+    def test_sd26_html_out_parity_overwrite_pure_text_and_svg_gate(self):
+        sample_md = ROOT / "evals/sample_sd26_prompts.md"
+        with _tmp_files() as td:
+            out_html = td / "workorder_sd26.html"
+            rc, res, err = _run_lint_cli("--mode", "sd26", sample_md, "--html-out", out_html)
+            self.assertEqual((rc, res["errors"], res["units"], res["shots"], res["seconds"]), (0, [], 2, 6, 29.0), err)
+            page = read(out_html)
+            for needle in ('class="mode-sd26" data-platform="sd26"', "@图片1", "handoff-note", "待绑定本地素材", "视觉锁定与全局声场", '<span class="speech-spk">林穗</span>', '<span class="speech-spk">周叙</span>'):
+                self.assertIn(needle, page)
+            for ban in ('data-copy-text="@图片1', 'id="panel-state"', "first_frame", 'class="shot-audit"'):
+                self.assertNotIn(ban, page)
+            ad_keys = list(json.loads(re.search(r'<script type="application/json" id="assetDetailData">(.*?)</script>', page, re.S).group(1)).keys())
+            self.assertEqual(sum(1 for k in ad_keys if "林穗" in k), 1, ad_keys)
+
+            bound_md = read(sample_md).replace("## U-01", "## U-01\n\n1. @图片1 ← C01_周叙.png\n", 1)
+            bound_page = sd20_lint.render_sd26_html(bound_md)
+            self.assertIn('data-copy-text="C01_周叙.png"', bound_page)
+            self.assertEqual(audit_sd26(bound_md, page=bound_page)["errors"], [])
+
+            # Overwrite guard, --force, --html parity, standalone HTML audit
+            rc_no, res_no, _ = _run_lint_cli("--mode", "sd26", sample_md, "--html-out", out_html)
+            self.assertNotEqual(rc_no, 0)
+            self.assertTrue(any("拒绝覆盖" in e for e in res_no["errors"]))
+            self.assertEqual(_run_lint_cli("--mode", "sd26", sample_md, "--html-out", out_html, "--force")[0], 0)
+            rc_v, res_v, _ = _run_lint_cli("--mode", "sd26", sample_md, "--html", out_html)
+            rc_h, res_h, _ = _run_lint_cli("--mode", "sd26", out_html)
+            self.assertEqual((rc_v, res_v["errors"], rc_h, res_h["errors"]), (0, [], 0, []))
+
+        # SVG failure blocks --html-out write; relative single-unit SVG embeds; U-010 never matches U-01; honest checked list
+        bad_svg = _svg('<text x="20" y="30" font-size="16">U-01 @图片1 leak.png</text>', vb="0 0 600 300")
+        ok_svg = _svg('<text x="20" y="30" font-size="16">U-01 雾海木屋 · 12s·1镜</text>', vb="0 0 600 300")
+        u010_svg = _svg('<text x="20" y="30" font-size="16">U-010 其他单元</text>', vb="0 0 600 300")
+        with _tmp_files({"U-01_bad.svg": bad_svg, "pure.md": _SD26_PURE_TEXT_MD, "sub/location.svg": ok_svg, "U-010_other.svg": u010_svg}) as d:
+            blocked = d / "blocked.html"
+            rc_b, res_b, _ = _run_lint_cli("--mode", "sd26", sample_md, "--svg", d / "U-01_bad.svg", "--html-out", blocked)
+            self.assertEqual((rc_b, "html_out" in res_b, blocked.exists()), (1, False, False))
+
+            pure_h = d / "pure.html"
+            rc_p, _, err_p = _run_lint_cli("--mode", "sd26", "pure.md", "--svg", "sub/location.svg", "--html-out", pure_h, cwd=d)
+            self.assertEqual(rc_p, 0, err_p)
+            page_p = read(pure_h)
+            self.assertIn("纯文字提案，未绑定参考文件", page_p)
+            self.assertIn("data:image/svg+xml;base64,", page_p)
+            self.assertEqual(audit_sd26(_SD26_PURE_TEXT_MD, page=page_p)["errors"], [])
+
+            two_md = _SD26_PURE_TEXT_MD + "\n## U-02（8s · 16:9）\n\n```text\n[视觉锁定]\n写实实拍质感。\n\n[单镜时间轴]\n[0-8s] 50mm近景固定机位，角色停步。<风声>。\n\n[全局声场与防脏字]\n无对白，无背景配乐。\n8秒。16:9。\n```\n"
+            self.assertNotIn("data:image/svg+xml;base64,", sd20_lint.render_sd26_html(two_md, svg_paths=[d / "U-010_other.svg"]))
+
+        rc_ign, res_ign, _ = _run_lint_cli("--mode", "sd26", sample_md, "--sapi", "--check-files", "--ratio", "9:16")
+        self.assertEqual(rc_ign, 0)
+        for bad_k in ("sapi", "check_files", "first", "ratio"):
+            self.assertNotIn(bad_k, res_ign["checked"])
+        self.assertTrue(any("--sapi" in w and "--check-files" in w for w in res_ign["review"]), res_ign)
+
+    def test_sd26_linter_blind_spots_multiphase_and_cancelled_scope(self):
+        # Dialogue & ordinary prose mentioning "视频编辑台" must not false-veto; out-of-scope keywords in prompt body veto
+        dlg_blk = (
+            "[参考主权声明]\n@图片1 — 主角外貌锁定。\n\n"
+            "[视觉锁定]\n写实电影实拍质感，暖黄台灯自然照亮木桌，24fps实拍。\n\n"
+            "[单镜时间轴]\n[0-10s] 50mm中景固定机位，@图片1 主角坐在视频编辑台前轻声道：{这两份证据完全互斥，绝非视频编辑能拼出来的。}\n\n"
+            "[全局声场与防脏字]\n中文普通话对白清晰；安静室内底噪。无背景配乐。无字幕无水印。\n10秒。16:9。"
+        )
+        dlg_md = f"# 互斥证据 · 视频编辑室\n\n## U-01（10s · 16:9）\n\n```text\n{dlg_blk}\n```\n"
+        self.assertEqual(audit_sd26(dlg_md)["errors"], [])
+        dlg_page = sd20_lint.render_sd26_html(dlg_md)
+        self.assertEqual((audit_sd26(dlg_page, is_html=True)["errors"], audit_sd26(dlg_md, page=dlg_page)["errors"]), ([], []))
+        self.assertTrue(any("全模态参考范围" in e for e in audit_sd26(dlg_md.replace("24fps实拍。", "24fps实拍，首尾帧互斥。"))["errors"]))
+
+        # Multi-phase single shot + spaced shot number + blind spots + technical parens exemption
+        base = (
+            "[参考主权声明]\n@图片1 — 锁定主角外貌。\n\n[视觉锁定]\n写实电影实拍质感，台灯暖光柔和自然。\n\n"
+            "[单镜时间轴]\n[0-5s] 35mm中景，@图片1 主角推门步入。<木门轻响>。\n"
+            "[5-16s] 摄影机缓推近至桌面，主角落座静默。<钟表轻响>。\n\n"
+            "[全局声场与防脏字]\n无对白，安静室内底噪，无背景配乐；无字幕无水印。\n16秒。adaptive。"
+        )
+        ok = audit_sd26(_fenced(base))
+        self.assertEqual((ok["errors"], ok["shots"], ok["seconds"]), ([], 1, 16.0), ok)
+        p_plan, p_res, p_rep = sd20_lint._parse_sd26_units(_fenced(base))
+        self.assertEqual((p_plan["ratio"], p_rep["shots"], float(p_rep["seconds"]), len(p_res[0]["shots"]), p_res[0]["shots"][0]["shot"]["angle"]), ("adaptive", 1, 16.0, 1, ""))
+
+        spaced = base.replace("[单镜时间轴]", "[多镜头时间轴]").replace("[0-5s]", "[0-5s] 镜头 1（中景）：").replace("[5-16s]", "[5-16s] 镜头 2（近景）：")
+        self.assertEqual((audit_sd26(_fenced(spaced))["errors"], len(sd20_lint._parse_sd26_units(_fenced(spaced))[1][0]["shots"])), ([], 2))
+        self.assertEqual(audit_sd26(_fenced(base.replace("静默。", "静默。(35mm, F4) (L-cut)")))["errors"], [])
+
+        for old, new, needle in (
+            ("adaptive。", "2.39:1。", "不在 Seedance 2.6 枚举内"),
+            ("16秒。adaptive。", "20秒。adaptive。", "末行时长尾注"),
+            ("[5-16s]", "[7-16s]", "时间断裂"),
+            ("主角落座", "@图片2 桌上怀表反光", "未在 [参考主权声明] 登记"),
+            ("@图片1 — 锁定主角外貌。", "", "未在 [参考主权声明] 登记"),
+            ("[单镜时间轴]", "[多镜头时间轴]", "多镜头时间轴"),
+            ("静默。", "静默。(交响乐渐起)", "配乐圆括号"),
+            ("无字幕无水印。", "无字幕无水印。(交响乐渐起)", "配乐圆括号"),
+            ("推门步入", "承接上单元推门步入", "跨单元相对指代"),
+            ("桌面", "北窗下桌面", "罗盘方位词"),
+        ):
+            self.assertTrue(any(needle in e for e in audit_sd26(_fenced(base.replace(old, new)))["errors"]), (needle, new))
+
+    def test_dynamic_screen_vector_and_medium_shot_two_path(self):
+        # 1) Scheme C dynamic screen vectors pass; static/bare gaze emit non-coercive cost=0 soft advisory
+        for ok_act in (
+            "①0至2.5秒利奥急刹盯向画右，拳头自画左击向画右刀手，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她稳住呼吸。",
+            "①0至2.5秒林夏视线切向画左文件，余光瞟向画右门缝，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒眼珠微滑向画左后她斜睨画左半拍。",
+            "①0至2.5秒林夏转过头望向画左门缝，偏过头看向画右窗台，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她慢慢抬起头望向画左，再转头朝画左望去。",
+            "①0至2.5秒林夏伸手够向画左茶杯，探身抓起画左桌上的钥匙，陈默朝画右击出，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她稳住呼吸。",
+            "①0至2.5秒画左门外传来急促脚步声，画右窗外骤然闪过一道冷白车灯，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她目光未移，嘴角平收。",
+        ):
+            e_d, w_d, _, _ = audit_unit(*_sample_unit(action=ok_act)[:2], strict_style=True)
+            self.assertEqual((e_d, [x for x in w_d if "画面方位词" in x]), ([], []), ok_act)
+
+        for static_act in (
+            "①0至2.5秒林夏望向画左桌角，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她稳住呼吸。",
+            "①0至2.5秒利奥盯向画右门口，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她稳住呼吸。",
+            "①0至2.5秒林夏朝画左望去，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她稳住呼吸。",
+            "①0至2.5秒林夏立于画左桌旁，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒她稳住呼吸。",
+            "①0至2.5秒她双目凝视画右窗外，一动不动，林夏（参考音色）开口：{Hello world.}；②2.5至5.0秒林夏保持望向画右不动。",
+        ):
+            e_s, w_s, _, _ = audit_unit(*_sample_unit(action=static_act)[:2], strict_style=True)
+            self.assertEqual(e_s, [], static_act)
+            self.assertTrue(any("动作栏含画面方位词" in x and "目光未移" in x and "软提示" in x for x in w_s), (static_act, w_s))
+        self.assertIsNone(sd20_lint.DYNAMIC_SCREEN_VECTOR.search("林夏眸光定望画左不偏"))
+
+        # End-to-end SD2.0 & neutral parity incl. independent acting block
+        p_sd20 = _make_plan("Seedance 2.0", dialogue_rule="仅林夏开口")
+        p_sd20["units"][0]["shots"][0]["steps"][0]["action"] = "林夏望向画左桌角，旧照静置画右桌角"
+        p_sd20["units"][0]["shots"][0]["acting"]["林夏"]["response"] = "眼皮轻抬，余光瞟向画右门缝，下颌保持不动"
+        p_sd20["units"][0]["shots"][2]["acting"]["林夏"]["response"] = "眸光定望画左不偏，唇线平收"
+        _, rep_sd20 = _check_pass(self, p_sd20, SOURCE_TEXT)
+        self.assertTrue(any("动作栏含画面方位词" in a and "目光未移" in a for a in rep_sd20["advisories"]))
+        self.assertFalse(any("S1 微表演含画面方位词" in a for a in rep_sd20["advisories"]))
+        self.assertTrue(any("S3 微表演含画面方位词" in a and "目光未移" in a for a in rep_sd20["advisories"]))
+
+        p_nhw, src_nhw = _load_nhw()
+        p_nhw["units"][0]["shots"][0]["steps"][1]["action"] = "林夏望向画左门框，低声立下交代"
+        p_nhw["units"][0]["shots"][0]["acting"] = {"林夏": {"cue": "放稳怀表抬头瞬间", "response": "余光瞟向画右门缝，指节轻收"}}
+        p_nhw["units"][0]["shots"][1]["acting"]["林夏"]["response"] = "眸光定望画左不偏，胸腔缓沉"
+        _, rep_nhw = _check_pass(self, p_nhw, src_nhw)
+        self.assertTrue(any("U-01-S01 动作步含静态画面方位词" in a and "目光未移" in a for a in rep_nhw["advisories"]))
+        self.assertFalse(any("U-01-S01 微表演含静态画面方位词" in a for a in rep_nhw["advisories"]))
+        self.assertTrue(any("U-01-S02 微表演含静态画面方位词" in a and "目光未移" in a for a in rep_nhw["advisories"]))
+
+        # 2) Two-path medium-shot dialogue & wide-shot exemption on PROMPT_PATTERNS §4 live example
+        pp = read(ROOT / "references/PROMPT_PATTERNS.md")
+        m_ex = re.search(r"## 4\. Per-Shot Blocks & Field Responsibilities.*?```text\n(.*?)\n```", pp, re.S)
+        self.assertIsNotNone(m_ex)
+        ex_op = "【Unit U-01 操作员上传清单】\n文字提案，未绑定参考文件"
+        ex_unit = (
+            "多机位剪辑（multi-shot）。\n⚠️空间布局：\n- 场景与光照：书房长桌冷暗窗光配暖黄台灯。\n"
+            "- 站位与静物：角色甲居画左面向画右，角色乙居画右面向画左。\n- 动线与构图边界：桌面居中摊开文件夹，镜头保持克制构图。\n"
+            "⚠️本视频严格只有2个镜头，镜间清晰硬切。\n\n" + m_ex.group(1) + "\n\n"
+            "风格：现代数字电影实拍质感。灯光：正午清亮窗光配走廊负补光。色彩：浅灰白墙与深蓝工牌点缀。镜头：电影定焦光学族。皮肤：自然真实肤质。表演：克制松弛。技术与物理：24fps，重力惯性自然，人物外观跨镜一致。\n"
+            "环境活动：走廊深处偶有虚焦脚步掠过。音频：中文普通话对白清晰自然，医院走廊清亮短混响。音乐：无配乐。画面纯净，无字幕、水印与乱码。\n10秒。16:9。"
+        )
+        self.assertEqual(audit_unit(ex_op, ex_unit, ratio="16:9", acting_shots={2})[:2], ([], []))
+        e_s, w_s, _, _ = audit_unit(ex_op, ex_unit, ratio="16:9", acting_shots=None)
+        self.assertEqual(e_s, [])
+        self.assertTrue(any("S1" in w and "中景顺时融演可留存" in w for w in w_s) and not any("S2" in w and "对白镜缺微表演" in w for w in w_s))
+        self.assertEqual(audit_unit(ex_op, ex_unit.replace("双人中景", "双人全景", 1), ratio="16:9", acting_shots=None)[:2], ([], []))
+
+        op, vid, _ = _sample_unit()
+        vid_no_act = re.sub(r"\n⚠️⚠️⚠️微表演细节：\n- [^\n]+", "", vid)
+        self.assertEqual(audit_unit(op, vid_no_act.replace("齐眼中近景", "齐眼全景"), strict_style=True)[:2], ([], []))
+        self.assertTrue(any("对白镜缺微表演" in w for w in audit_unit(op, vid_no_act.replace("齐眼中近景", "齐眼中全景"), strict_style=True)[1]))
+
+    def test_svg_cross_check_strict_svg_and_missing_blocking_svg(self):
+        p2, src_nhw = _load_nhw()
+        note_bad = _svg('<text x="20" y="30" font-size="16">U-01 空间调度 · 99s·9镜</text><text x="20" y="80" font-size="14">S09 越界镜 · 尾镜衔接 U-02</text>', vb="0 0 600 300")
+        multi_ok = _svg('<text x="20" y="30" font-size="16">U-01 &amp; U-02 镜号与调度 13s·4镜</text><text x="20" y="80" font-size="14">U-01 · 9s·2镜 · 0–4.5s·1镜 · U-01-S01</text><text x="20" y="120" font-size="14">U-02 · 4s·2镜 · U-02-S02</text>', vb="0 0 800 300")
+        multi_bad = _svg('<text x="20" y="30" font-size="16">U-01 &amp; U-02 合图 = 13s·4镜</text><text x="20" y="80" font-size="14">U-02-S09 越界</text>', vb="0 0 800 300")
+        tricky = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
+            '<defs><linearGradient id="unused-grad"><stop offset="0" stop-color="#fff"/></linearGradient></defs>'
+            '<g transform="rotate(0)"><text x="275" y="40" font-size="16">超界零度旋转文字</text>'
+            '<text x="20" y="90" font-size="14">重叠甲文本</text><text x="22" y="91" font-size="14">重叠乙文本</text></g>'
+            '<text x="20" y="150" font-size="12">前文<tspan>中间<tspan>嵌套</tspan></tspan>尾随文本</text></svg>'
+        )
+        with _tmp_files({"note_bad.svg": note_bad, "multi_ok.svg": multi_ok, "multi_bad.svg": multi_bad, "tricky.svg": tricky}) as d:
+            ce_note = cross_check_svg(audit_svg(d / "note_bad.svg")[2], plan=p2)
+            self.assertTrue(any("S09" in e for e in ce_note) and any("99s·9镜" in e for e in ce_note), ce_note)
+            w_multi = []
+            self.assertEqual(cross_check_svg(audit_svg(d / "multi_ok.svg")[2], plan=p2, warnings_out=w_multi), [])
+            self.assertTrue(any("多个主单元" in w for w in w_multi))
+            self.assertTrue(any("U-02-S09" in e for e in cross_check_svg(audit_svg(d / "multi_bad.svg")[2], plan=p2)))
+
+            # SD2.6 --svg CLI cross-check catches wrong duration & shot number
+            rc_26, res_26, _ = _run_lint_cli("--mode", "sd26", ROOT / "evals/sample_sd26_prompts.md", "--svg", d / "note_bad.svg")
+            self.assertEqual(rc_26, 1)
+            self.assertTrue(any("99s·9镜" in e for e in res_26["errors"]) and any("S09" in e for e in res_26["errors"]))
+
+            # rotate(0), tspan.tail, unused <defs>, --strict-svg escalation
+            e_soft, w_soft, info_soft = audit_svg(d / "tricky.svg", strict=False)
+            self.assertEqual((e_soft, info_soft["unused_defs"]), ([], ["unused-grad"]))
+            self.assertTrue(info_soft["overflows"] >= 1 and info_soft["overlaps"] >= 1 and "前文中间嵌套尾随文本" in info_soft["joined_text"])
+            self.assertTrue(any("未引用的 <defs>" in w for w in w_soft))
+            rc_st, res_st, _ = _run_lint_cli("--svg", d / "tricky.svg", "--strict-svg")
+            self.assertEqual(rc_st, 1)
+            self.assertTrue(any("超出画布" in e for e in res_st["errors"]) and any("未引用的 <defs>" in e for e in res_st["errors"]))
+
+        # Official SVG template passes --strict-svg cleanly; missing unit/shot warnings fire
+        rc_tpl, res_tpl, _ = _run_lint_cli("--svg", ROOT / "templates/BLOCKING_SVG_TEMPLATE.svg", "--strict-svg")
+        self.assertEqual((rc_tpl, res_tpl["errors"], res_tpl["review"], res_tpl["svg_checks"][0]["unused_defs"]), (0, [], [], []), res_tpl)
+
+        w_no_u, w_miss_s = [], []
+        cross_check_svg(_audit_svg_str(_svg('<text x="20" y="30" font-size="14">无单元编号</text>'))[2], plan=p2, warnings_out=w_no_u)
+        cross_check_svg(_audit_svg_str(_svg('<text x="20" y="30" font-size="14">U-01 空间图 · 9s·2镜</text><text x="20" y="70" font-size="14">S01 主机位</text>'))[2], plan=p2, warnings_out=w_miss_s)
+        self.assertTrue(any("未标注单元编号" in w for w in w_no_u) and any("S02" in w for w in w_miss_s))
+
+        # Duplicate blocking_svg advisory + missing blocking_svg advisory vs --check-files hard veto
+        p_dup = copy.deepcopy(p2)
+        p_dup["units"][0]["blocking_svg"] = "shared_room.svg"
+        p_dup["units"][1]["blocking_svg"] = {"file": "sub/shared_room.svg", "caption": "合图"}
+        self.assertTrue(any("多个单元复用同一俯视调度图" in a for a in _check_pass(self, p_dup, src_nhw)[1]["advisories"]))
+
+        p_msvg = _make_plan("neutral")
+        p_msvg["units"][0]["blocking_svg"] = "nonexistent_map.svg"
+        with _tmp_files({"plan.json": json.dumps(p_msvg, ensure_ascii=False), "src.txt": SOURCE_TEXT}) as d:
+            cp_adv = _run_script("shotlist.py", d / "plan.json", "--source", d / "src.txt")
+            self.assertEqual(cp_adv.returncode, 0)
+            self.assertTrue(any("nonexistent_map.svg" in a for a in json.loads(cp_adv.stdout)["advisories"]))
+            cp_err = _run_script("shotlist.py", d / "plan.json", "--source", d / "src.txt", "--check-files")
+            self.assertEqual(cp_err.returncode, 1)
+            self.assertTrue(any("俯视调度图文件缺失" in v for v in json.loads(cp_err.stdout)["veto"]))
+
+    def test_sapi_pace_fast_and_eu_lang_detection(self):
+        p = _make_plan("Seedance 2.0")
+        p["pace"] = "fast"
+        u, _ = _check_pass(self, p)
+        seen_inputs = []
+
+        def fake_probe(items):
+            seen_inputs.extend(items)
+            return [{"text": x["text"] if isinstance(x, dict) else x, "raw": 1.6, "active": 1.40, "status": "ok"} for x in items]
+
+        with mock.patch.object(sd20_lint, "run_speech_probe", side_effect=fake_probe):
+            errs_f, warns_f, meta_f = audit_sapi([u[0]["video"]], pace="fast")
+            self.assertEqual((errs_f, meta_f["pace"]), ([], "fast"))
+            self.assertTrue(all(isinstance(x, dict) and x.get("pace") == "fast" for x in seen_inputs))
+            self.assertTrue(any("fast 快语速" in w for w in warns_f) and not any("净声余量偏紧" in w for w in warns_f))
+
+            seen_inputs.clear()
+            errs_n, warns_n, meta_n = audit_sapi([u[0]["video"]], pace="normal")
+            self.assertEqual((errs_n, meta_n["pace"]), ([], "normal"))
+            self.assertTrue(all(isinstance(x, str) for x in seen_inputs) and any("净声余量偏紧" in w for w in warns_n))
+
+        if sys.platform == "win32":
+            probe_in = json.dumps(["Bonjour, où est la gare ?", "Guten Tag, wie geht es dir?", "Hola amigo, muchas gracias.", "Please pour the tea at the café.", "Hello world."], ensure_ascii=False)
+            cp_sp = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts/speech_probe.ps1")],
+                input=probe_in, capture_output=True, text=True, encoding="utf-8", check=True,
+            )
+            rows = json.loads(cp_sp.stdout)
+            self.assertEqual([(r["status"], r.get("reason")) for r in rows[:3]], [("unmeasured", "unsupported_lang")] * 3, rows)
+            for r_en in rows[3:]:
+                self.assertTrue(r_en["status"] == "ok" and r_en["active"] > 0.2, r_en)
+
+    def test_html_template_js_dom_runtime_and_xss(self):
+        # Server-side render_html escapes malicious asset text
+        p = _make_plan("neutral")
+        p["assets"]["旧照"]["lock"] = "距镜 <15cm 的微距旧照，<img src=x onerror=alert(1)> 边缘微卷"
+        p["assets"]["旧照"]["role"] = "P01 旧照参考（注意：<script>bad</script> 单格裁切）"
+        u, r = _check_pass(self, p)
+        html_out = sl.render_html(p, u, r)
+        self.assertEqual(html_parity_check([x["video"] for x in u], html_out)[0], [])
+        self.assertNotIn("<img src=x onerror=alert(1)>", html_out.split('<script type="application/json" id="assetDetailData">', 1)[0])
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            return
+        _, tpl_js = sl._load_html_assets()
+        harness = r"""
+const vm = require("vm");
+const jsCode = process.env.MISE_TPL_JS;
+function makeClassList(init = []) {
+  const s = new Set(init);
+  return {
+    add: (...xs) => xs.forEach((x) => s.add(x)), remove: (...xs) => xs.forEach((x) => s.delete(x)),
+    contains: (x) => s.has(x),
+    toggle: (x, force) => { const on = force === undefined ? !s.has(x) : Boolean(force); on ? s.add(x) : s.delete(x); return on; },
+  };
+}
+function makeEl(id, { cls = [], dataset = {}, textContent = "", value = "", selectorMap = {} } = {}) {
+  const listeners = {};
+  return {
+    id, dataset: { ...dataset }, textContent, value, innerHTML: "", hidden: false, open: false, disabled: false,
+    style: {}, classList: makeClassList(cls), _attrs: {}, _selectorMap: selectorMap,
+    setAttribute(k, v) { this._attrs[k] = String(v); }, getAttribute(k) { return this._attrs[k] ?? null; },
+    removeAttribute(k) { delete this._attrs[k]; },
+    addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
+    dispatch(ev, obj = {}) { (listeners[ev] || []).forEach((fn) => fn(obj)); },
+    scrollIntoView() {}, showModal() { this.open = true; }, close() { this.open = false; },
+    querySelector(sel) { return this._selectorMap[sel] || null; },
+    querySelectorAll(sel) { return this._selectorMap[sel] || []; },
+  };
+}
+const modalTitle = makeEl("modalTitle"), modalImgWrap = makeEl("modalImgWrap"), modalKv = makeEl("modalKv"), assetModal = makeEl("assetModal");
+const searchInput = makeEl("searchInput"), filterStatus = makeEl("filterStatus"), filterCount = makeEl("filterCount");
+const emptyState = makeEl("emptyState", { textContent: "无匹配镜头" });
+const focusLabel = makeEl("focusLabel"), focusPrevBtn = makeEl("focusPrevBtn"), focusNextBtn = makeEl("focusNextBtn");
+const panelAssets = makeEl("panel-assets", { cls: ["ledger-panel"] }), btnAssets = makeEl("btnAssets", { dataset: { ledgerTarget: "panel-assets" } });
+const shot1 = makeEl("shot-U-01-S01", { cls: ["shot-entry"], dataset: { unit: "U-01", assets: "林夏" }, textContent: "雨夜放表" });
+const shot2 = makeEl("shot-U-02-S01", { cls: ["shot-entry"], dataset: { unit: "U-02", assets: "铜怀表" }, textContent: "书房封条特写" });
+const u1 = makeEl("unit-U-01", { cls: ["unit-block"], dataset: { unitId: "U-01" }, selectorMap: { ".shot-entry": [shot1] } });
+const u2 = makeEl("unit-U-02", { cls: ["unit-block"], dataset: { unitId: "U-02" }, selectorMap: { ".shot-entry": [shot2] } });
+const blkImg = makeEl("blkImg"); blkImg.src = 'data:image/svg+xml," onerror="x()'; blkImg.alt = '<img src=x onerror=alert(1)>';
+const blkStage = makeEl("blkStage", { dataset: { openBlocking: "U-01", blockingTitle: "U-01 调度", blockingCaption: "景深 <15cm & <script>x</script>" }, selectorMap: { img: blkImg } });
+const thumbScript = makeEl("assetThumbData", { textContent: JSON.stringify({ 'A"x': 'data:image/png;base64,AA" onerror="boom()' }) });
+const detailScript = makeEl("assetDetailData", {
+  textContent: JSON.stringify({
+    'A"x': { code: "C01", file: 'a" onclick="x().png', thumbNote: "<15cm", caution: "<script>alert(1)</script>", role: "主角 & 证人", lock: "焦点 <20cm", units: ["U-01", "<b>U-02</b>"], prompt: "3:4 <img src=x onerror=1>" },
+  }),
+});
+const byId = Object.fromEntries([modalTitle, modalImgWrap, modalKv, assetModal, searchInput, filterStatus, filterCount, emptyState, focusLabel, focusPrevBtn, focusNextBtn, panelAssets, u1, u2, thumbScript, detailScript].map((e) => [e.id, e]));
+const docListeners = {}, root = makeEl("html"), body = makeEl("body", { dataset: { storageKey: "test-key" } }), store = {};
+root.scrollHeight = 1000;
+const document = {
+  documentElement: root, body, getElementById: (id) => byId[id] || null,
+  querySelector: (sel) => (sel.startsWith("#") ? byId[sel.slice(1)] || null : sel === '.blocking-stage[data-open-blocking="U-01"]' ? blkStage : null),
+  querySelectorAll: (sel) => (sel === ".unit-block" ? [u1, u2] : sel === ".ledger-panel" ? [panelAssets] : sel === "[data-ledger-target]" ? [btnAssets] : []),
+  addEventListener: (ev, fn) => { (docListeners[ev] ||= []).push(fn); }, createElement: () => makeEl("tmp"), execCommand: () => true,
+};
+vm.runInNewContext(jsCode, {
+  document, window: { innerHeight: 800, scrollY: 0, addEventListener() {}, scrollTo() {} },
+  localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
+  navigator: {}, console, setTimeout: () => {}, parseFloat, JSON, Object, Array, String, Boolean, Math, Date,
+});
+const fireClick = (m) => (docListeners.click || []).forEach((fn) => fn({ target: { closest: (s) => m[s] || null }, preventDefault() {}, stopPropagation() {} }));
+
+fireClick({ "[data-open-asset]": { dataset: { openAsset: 'A"x' } } });
+if (!assetModal.open || modalImgWrap.innerHTML.includes('onerror="boom()') || !modalImgWrap.innerHTML.includes("&quot;")) throw new Error("asset img XSS");
+if (/<script|<img\s+src=x|<b>U-02<\/b>|data-copy-text="a"\s*onclick=/.test(modalKv.innerHTML)) throw new Error("asset kv XSS");
+if (!modalKv.innerHTML.includes('data-copy-text="a&quot; onclick=&quot;x().png"') || !modalKv.innerHTML.includes('data-filter-asset="A&quot;x"') || !modalKv.innerHTML.includes("&lt;15cm")) throw new Error("asset attr escape");
+
+fireClick({ "[data-open-blocking]": { dataset: { openBlocking: "U-01" } } });
+if (/<script|src="data:image\/svg\+xml,"\s*onerror=|<img\s+src=x/.test(modalKv.innerHTML + modalImgWrap.innerHTML)) throw new Error("blocking XSS");
+if (!modalImgWrap.innerHTML.includes('src="data:image/svg+xml,&quot; onerror=&quot;x()"') || !modalImgWrap.innerHTML.includes('alt="&lt;img src=x onerror=alert(1)&gt;"') || !modalKv.innerHTML.includes("&lt;15cm")) throw new Error("blocking attr escape");
+
+fireClick({ "[data-ledger-target]": { dataset: { ledgerTarget: "panel-assets" } } });
+if (!panelAssets.classList.contains("is-open")) throw new Error("ledger open");
+fireClick({ "[data-filter-asset]": { dataset: { filterAsset: "铜怀表" } } });
+if (panelAssets.classList.contains("is-open")) throw new Error("toggleLedger(false) close");
+fireClick({ "[data-filter-asset]": { dataset: { filterAsset: "铜怀表" } } });
+if (panelAssets.classList.contains("is-open")) throw new Error("toggleLedger(false) idempotent");
+
+fireClick({ "[data-focus-unit]": { dataset: { focusUnit: "U-01" } } });
+searchInput.value = "封条";
+searchInput.dispatch("input");
+if (filterCount.textContent !== "本单元命中 0 镜（全集 1 / 2）" || emptyState.hidden || !emptyState.textContent.includes("其他单元共命中 1 镜")) throw new Error("focus search sync");
+console.log("JS_DOM_RUNTIME_OK");
+"""
+        cp_js = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, MISE_TPL_JS=tpl_js))
+        self.assertEqual(cp_js.returncode, 0, cp_js.stdout + cp_js.stderr)
+        self.assertIn("JS_DOM_RUNTIME_OK", cp_js.stdout)
+
+
+class TestCharacterAssetLintV13(unittest.TestCase):
+    def test_negative_block_isolation_panel3_scope_and_bare_head(self):
+        self.assertEqual(cal.lint_track_b(_track_b(neg="负面清单：8K，masterpiece，高级感，美颜磨皮，格3出现头脸，CG，3D渲染。"), style="photoreal", layout="headless"), ([], []))
+        self.assertTrue(any("8K" in e or "Buzzword" in e for e in cal.lint_track_a(_TRACK_A_PHOTO.replace("无字。", "8K 高级感。"), style="photoreal")[0]))
+        self.assertTrue(any("bare head/face" in e for e in cal.lint_track_b(_track_b(neg="负面清单：美颜磨皮，禁止头脸，CG，3D渲染。"), style="photoreal", layout="headless")[0]))
+
+        cheat_b = (
+            "3:4竖版2x2角色四视图。\n- 格 1（左上）：正面脸部，颈部裁切，完全出框，空手，等比缩放，灵活留白。\n"
+            "- 格 2（右上）：放松自然正侧面。\n- 格 3（左下）：半身特写，女子手持长剑挥舞。\n"
+            "- 格 4（右下）：全身背面，显示大小各自独立。\n哑光皮肤质感，皮肤通透。\n负面清单：美颜磨皮，CG，3D渲染。"
+        )
+        self.assertTrue(cal.lint_track_b(cheat_b, style="photoreal", layout="headless")[0])
+        self.assertTrue(cal.lint_track_b(cheat_b.replace("- 格 3（左下）：", "- 格3"), style="photoreal", layout="headless")[0])
+        en_cheat = (
+            "3:4 vertical 2x2 four-view character sheet.\nCORE VISUAL SPECIFICATION:\n- BODY: arms hanging naturally at sides, empty hands.\n"
+            "- PANEL 1: eye-level face front.\n- PANEL 2: natural relaxed side profile.\n"
+            "- PANEL 3: cropped at the neck with head and face completely out of frame, right hand holding a long sword, uniformly scaled with flexible margins.\n"
+            "- PANEL 4: full-body rear view, independent display scale.\nSTUDIO PRESENTATION: natural skin texture with matte finish."
+        )
+        self.assertTrue(any("empty hands" in e for e in cal.lint_track_b(en_cheat, style="photoreal", layout="headless")[0]))
+        nat_b = (
+            "3:4 竖版 2×2 四视图角色设定卡。\n- 格 1（左上）：正脸。\n- 格 2（右上）：放松自然正侧面。\n"
+            "- 格 3（左下）：齐颈裁切无人物头脸，纯服装正面与背面结构，双手空手垂侧，按统一比例缩放并保留灵活留白。\n"
+            "- 格 4（右下）：全身背面，各自独立展示大小。\n哑光皮肤质感，皮肤通透。"
+        )
+        self.assertEqual(cal.lint_track_b(nat_b, style="photoreal", layout="headless")[0], [])
+
+    def test_deep_skin_diverse_hair_2d_tail_strip_and_batch_median(self):
+        zh_deep = (
+            "3:4 竖版单人定妆肖像，平视近正面，取景从完整发顶至大腿中段，肩背舒展，双眼自然睁开。"
+            "34岁深棕肤色女性，高颧骨鹅蛋脸，深黑紧实脏辫与贴头辫收束后颈。身着哑光石板灰短夹克配拉丝银白铝扣。"
+            "中浅灰无缝背景，左前柔和侧前光，深棕肤色保留健康自然的柔和镜面高光，皮肤通透，近景受光处见细腻皮纹，画面干净锐利。单人单幅无字。"
+        )
+        en_deep = (
+            "3:4 vertical single-subject casting portrait, eye-level near-front view, framing from top of head to upper chest, "
+            "30-year-old deep-skinned female engineer with tight natural coils and sharp fade at temples, sculpted cheekbones, defined jawline, straight nose bridge, dark brows, warm focused eyes, "
+            "wearing structured charcoal canvas jacket over cream knit, matte metal buttons, seamless mid-gray backdrop, soft broad front-side key light, "
+            "natural skin texture with soft specular rolloff. Single subject, no text."
+        )
+        self.assertEqual(cal.lint_track_a(zh_deep, style="photoreal"), ([], []))
+        self.assertEqual(cal.lint_track_a(en_deep, style="photoreal"), ([], []))
+        e_miss, w_miss = cal.lint_track_a(en_deep.replace(", natural skin texture with soft specular rolloff", ""), style="photoreal")
+        self.assertEqual(e_miss, [])
+        self.assertTrue(any("skin" in w or "specular" in w for w in w_miss), w_miss)
+
+        # 2D flat-backdrop tail stripping & batch median richness decay (n=3, 4, 5)
+        self.assertNotIn("无透视平底", cal._strip_track_a_studio_tail("3:4 竖版单人定妆立绘，21岁青年，纯色极浅米白无透视平底背景，干净赛璐璐平涂。"))
+        long_b = _TRACK_A_PHOTO.replace("中浅灰无缝背景", "袖口细微磨损、双排暗纹织料与天然牛角扣纹理清晰可辨，肩线自然贴合，衣领内衬斜纹织物、下摆走线与锁边针脚细腻真实。中浅灰无缝背景")
+        short_b = "3:4 竖版单人定妆肖像，平视近正面，取景从完整发顶到上胸，25岁女子黑短发穿蓝衣。中浅灰无缝背景，左前柔光，哑光皮肤质感，皮肤通透。单人单幅无字。"
+        for batch, expect_char in (([long_b, short_b, short_b], "Char 2"), ([long_b, short_b, short_b, long_b], "Char 2"), ([long_b, short_b, short_b, short_b, long_b], "Char 3")):
+            _, bw = cal.lint_batch_track_a(batch, style="photoreal")
+            self.assertTrue(any("richness decay" in w.lower() and expect_char in w for w in bw), (len(batch), bw))
+
+
+class TestDocsAndBenchmarkContracts(unittest.TestCase):
+    def test_golden_fixtures_end_to_end(self):
+        # 1) 16:9 daylight 2D comedy golden fixture
+        p2d = json.loads(read(ROOT / "evals/daylight_2d_comedy_sample.json"))
+        src2d = read(ROOT / "evals/daylight_2d_comedy_sample.txt")
+        u2d, r2d = _check_pass(self, p2d, src2d)
+        self.assertEqual((r2d["minimum"], r2d["veto"], r2d["revise"], r2d["advisories"]), (100, [], [], []), r2d)
+        self.assertIn("脱口而出，语速明快连珠炮：", u2d[0]["video"])
+        for ban in ("焦点落在画面清晰", "焦点落在清晰定格", "180° 安全轴"):
+            self.assertNotIn(ban, u2d[0]["video"])
+        html2d = sl.render_html(p2d, u2d, r2d)
+        self.assertIn('data-plan="OTS"', html2d)
+        self.assertNotIn('<span class="sep" aria-hidden="true">·</span><span></span>', html2d)
+        self.assertEqual(html_parity_check([x["video"] for x in u2d], html2d)[0], [])
+
+        # 2) Neutral/HappyWan golden fixture (incl. Windows SAPI & inline vs separate acting mix)
+        nhw, nhw_src = _load_nhw()
+        self.assertTrue(nhw.get("notes") and nhw["units"][0].get("plan_b"))
+        self.assertIsNone(nhw["units"][0]["shots"][0].get("acting"))
+        self.assertIsInstance(nhw["units"][0]["shots"][1].get("acting"), dict)
+        u_nhw, r_nhw = _check_pass(self, nhw, nhw_src, use_sapi=(sys.platform == "win32"))
+        self.assertEqual((r_nhw["minimum"], r_nhw["veto"], r_nhw["revise"]), (100, [], []), r_nhw)
+        self.assertNotIn("同上英文对白", sl.render_html(nhw, u_nhw, r_nhw))
+
+        # 3) SD2.0 golden fixture (lint + character_asset_lint Track A CLI)
+        rc20, d20, _ = _run_lint_cli(ROOT / "evals/sample_sd20_prompts.md", "--ratio", "9:16")
+        self.assertEqual((rc20, d20["errors"], d20["review"], d20["units"]), (0, [], [], 2), d20)
+        cp_ca = _run_script("character_asset_lint.py", "--mode", "track_a", "--style", "photoreal", "--json", ROOT / "evals/sample_sd20_prompts.md")
+        self.assertEqual(cp_ca.returncode, 0, cp_ca.stdout + cp_ca.stderr)
+        d_ca = json.loads(cp_ca.stdout)
+        self.assertEqual((d_ca["blocks"], d_ca["errors"], d_ca["warnings"]), (1, [], []), d_ca)
+
+        # 4) evals.json file attachment & photo.json voice cleanliness
+        self.assertFalse(PHOTO["voices"]["林夏"].endswith(("，", ",")))
+        evs = {it["id"]: it for it in json.loads(read(ROOT / "evals/evals.json"))["evals"]}
+        self.assertEqual(evs[1]["files"], ["evals/photo.txt"])
+        self.assertTrue((ROOT / evs[1]["files"][0]).is_file())
+
+    def test_spec_demos_executable_and_budget_compliant(self):
+        # 1) SEEDANCE_26_PRODUCTION_SPEC.md §5.1 + §5.2 demos pass audit_sd26 & render_sd26_html cleanly
+        spec26 = read(ROOT / "references/SEEDANCE_26_PRODUCTION_SPEC.md")
+        res26 = audit_sd26(spec26, is_html=False)
+        self.assertEqual((res26["units"], res26["shots"], res26["seconds"], res26["errors"], res26["review"]), (2, 3, 20.0, [], []), res26)
+        html26 = sd20_lint.render_sd26_html(spec26)
+        prompts26 = [b for b in FENCE.findall(spec26) if any(h in b for h in sd20_lint._SD26_HDR_KEYS)]
+        self.assertEqual(html_parity_check(prompts26, html26)[0], [])
+        for req in ("6图·1视·1音", ">视</span>", "handoff-note", "无缝转场单镜示范"):
+            self.assertIn(req, html26)
+        for ban in ("@图片3 全模态参考", '<span class="sep" aria-hidden="true">·</span><span></span>'):
+            self.assertNotIn(ban, html26)
+        u2_html = html26.split('id="unit-U-02"', 1)[1]
+        self.assertIn("35mm", u2_html.split("shot-body", 1)[0])
+        self.assertNotIn('data-plan="OTS"', u2_html.split("shot-body", 1)[0])
+        self.assertNotIn("本视频为单一连续长镜头", u2_html.split("全局声场", 1)[0])
+        self.assertEqual(
+            sd20_lint._SD26_REF_LINE_RE.findall("  @图片1 — 锁定周叙。\n- @图片2 — 深夜长廊；@图片3 — 清晨大厅。"),
+            [("图片", "1", "锁定周叙。"), ("图片", "2", "深夜长廊"), ("图片", "3", "清晨大厅。")],
+        )
+
+        # 2) PROMPT_PATTERNS §4/§5.4 demo lines stay within actable speech rate <= 4.5 chars/s
+        pp = read(ROOT / "references/PROMPT_PATTERNS.md")
+        hits = re.findall(r"②(\d+(?:\.\d+)?)至(\d+(?:\.\d+)?)秒[^{}\n]+\{([^{}\n]+)\}", pp)
+        self.assertGreaterEqual(len(hits), 3)
+        for s0, s1, line_txt in hits:
+            self.assertLessEqual(len(re.findall(r"[\u4e00-\u9fff]", line_txt)) / (float(s1) - float(s0)), 4.5, (line_txt, s0, s1))
+
+        # 3) CHARACTER_ASSET_DESIGN §4.3/§4.4 negative token budgets stay within 10..15 items
+        cad_full = read(ROOT / "references/CHARACTER_ASSET_DESIGN.md")
+        for sec_hdr in ("### 4.3", "### 4.4"):
+            m_b = re.search(rf"{re.escape(sec_hdr)}.*?```text\n(.*?)\n```", cad_full, re.S)
+            self.assertIsNotNone(m_b, sec_hdr)
+            _, neg_toks = cal._extract_negative_tokens(m_b.group(1))
+            self.assertTrue(10 <= len(neg_toks) <= 15, (sec_hdr, len(neg_toks), neg_toks))
+
+    def test_docs_links_routing_slices_and_redlines(self):
+        all_docs = [ROOT / "SKILL.md", ROOT / "README.md"] + sorted((ROOT / "references").glob("*.md")) + sorted((ROOT / "templates").glob("*.md"))
+        # 1) All markdown links and explicit § section references must resolve across the entire skill
+        for doc_path in all_docs:
+            txt = read(doc_path)
+            for ban in ("实人脸风控", "写实真人人脸风控"):
+                self.assertNotIn(ban, txt, doc_path.name)
+            for m in re.finditer(r"\[([^\]]+)\]\(([^)#]+\.md)\)", txt):
+                lbl, rel_tgt = m.group(1), m.group(2)
+                tgt = (doc_path.parent / rel_tgt).resolve()
+                self.assertTrue(tgt.is_file(), (doc_path.name, rel_tgt))
+                for sr in re.findall(r"§([一二三四五六七八九十]+|\d+(?:\.\d+)?)", lbl):
+                    tgt_txt = read(tgt)
+                    pat = rf"(?:^#{{1,6}}\s+{re.escape(sr)}\b|^\s*{re.escape(sr.split('.')[1])}\.\s)" if "." in sr else rf"^#{{1,6}}\s+{re.escape(sr)}[、.\s]"
+                    self.assertIsNotNone(re.search(pat, tgt_txt, re.M), (doc_path.name, lbl, rel_tgt, sr))
+
+        # 2) SKILL.md byte budget, discovery keywords, and dynamic line-range routing slices
+        skill_txt = read(ROOT / "SKILL.md")
+        self.assertLess(len(skill_txt.encode("utf-8")), 17500)
+        for kw in ("storyboard", "shotlist", "blocking", "casting"):
+            self.assertIn(kw, skill_txt[:500].lower())
+        cad_lines = read(ROOT / "references/CHARACTER_ASSET_DESIGN.md").splitlines()
+        html_lines = read(ROOT / "templates/HTML_TEMPLATE.md").splitlines()
+
+        def _slice(lines, ranges):
+            return "\n".join("\n".join(lines[s - 1:e]) for s, e in ranges)
+
+        for label, txt in (("SKILL.md", skill_txt), ("CHARACTER_ASSET_DESIGN.md", "\n".join(cad_lines[:10]))):
+            m_ta = re.search(r"Track A[^；\n]*?约\s*L(\d+)[–-]L(\d+)[/、]L(\d+)[–-]L(\d+)", txt)
+            m_tb = re.search(r"Track B[^）\n]*?约\s*L(\d+)[–-]L(\d+)[/、]L(\d+)[–-]L(\d+)", txt)
+            self.assertTrue(m_ta and m_tb, label)
+            ta_txt = _slice(cad_lines, [(int(m_ta.group(1)), int(m_ta.group(2))), (int(m_ta.group(3)), int(m_ta.group(4)))])
+            tb_txt = _slice(cad_lines, [(int(m_tb.group(1)), int(m_tb.group(2))), (int(m_tb.group(3)), int(m_tb.group(4)))])
+            for req in ("## 一、", "## 二、", "## 三、", "### 3.3", "TRACK_A_HANDOVER_海伦:", "## 五、交付前自检与预检"):
+                self.assertIn(req, ta_txt, (label, req))
+            self.assertNotIn("## 四、轨道 B", ta_txt, label)
+            for req in ("## 四、轨道 B", "### 4.3", "### 4.4", "## 六、换装", "character_lock_<name>:"):
+                self.assertIn(req, tb_txt, (label, req))
+
+        m_ht = re.search(r"HTML_TEMPLATE.*?约\s*L(\d+)[–-]L(\d+)", skill_txt)
+        self.assertIsNotNone(m_ht)
+        ht_slice = _slice(html_lines, [(int(m_ht.group(1)), int(m_ht.group(2)))])
+        self.assertTrue("## 5." in ht_slice and "## 6. Embedded Offline Stylesheet" not in ht_slice)
+
+        # 3) Anti-Goodhart & deprecated-term redlines
+        for doc_rel in ("references/PROMPT_DENSITY.md", "references/FINAL_QUALITY_GATE.md"):
+            txt = read(ROOT / doc_rel)
+            for ban in ("2,500", "2500", "3,000", "3000", "3500"):
+                self.assertNotIn(ban, txt, (doc_rel, ban))
+        for doc_rel in ("references/PROMPT_TEMPLATE_ASSET_EXPANSION.md", "references/SCENE_ASSET_DESIGN.md", "references/PROP_ASSET_DESIGN.md", "references/CHARACTER_ASSET_DESIGN.md"):
+            txt = read(ROOT / doc_rel)
+            self.assertTrue("四级分层" not in txt and "L1–L4" not in txt, doc_rel)
+        ev_raw = read(ROOT / "evals/evals.json")
+        self.assertTrue("H1 闸口" not in ev_raw and "H2 闸口" not in ev_raw)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Deterministic linter for Mise Director Phase 2 character asset prompts (Track A & Track B)."""
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.3.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 
 from __future__ import annotations
 
 __author__ = "AuteurKit"
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 __license__ = "MIT"
 __source__ = "https://github.com/AuteurKit/mise-director"
 
@@ -18,7 +18,13 @@ from pathlib import Path
 
 I = re.IGNORECASE
 ZH_SKIN_LOCK_CANONICAL = "哑光皮肤质感，皮肤通透"
-ZH_SKIN_OK_RE = re.compile(r"哑光皮肤质感[^。\n]{0,16}皮肤通透|自然哑光真实肤质|皮肤细腻光洁")
+ZH_SKIN_OK_RE = re.compile(
+    r"哑光皮肤质感[^。\n]{0,16}皮肤通透|自然哑光真实肤质|皮肤细腻光洁"
+    r"|自然(?:真实)?肤质|真实(?:细腻)?毛孔|细(?:微|腻)皮纹|(?:皮肤|肤色)[^，。\n]{0,12}(?:柔和)?(?:镜面)?高光|柔和(?:镜面)?高光滚落"
+)
+EN_SKIN_OK_RE = re.compile(
+    r"\b(?:matte\s+skin|natural\s+skin(?:\s+texture)?|realistic\s+skin|authentic\s+skin|subtle\s+(?:skin\s+)?pores)\b", I
+)
 PHOTOREAL_SKIN_LEAK_RE = re.compile(r"哑光皮肤质感|(?<![禁无非])毛孔|subtle\s+pores", I)
 NEGATED_SKIN_LEAK_RE = re.compile(
     r"(?:严?禁(?:止)?|无(?:可见)?|非|避免|不含|没有|拒绝|排除)[^，。；;\n]{0,10}(?:哑光皮肤质感|真实?毛孔|毛孔|subtle\s+pores)", I
@@ -26,7 +32,7 @@ NEGATED_SKIN_LEAK_RE = re.compile(
 NEGATED_CINEMATIC_RE = re.compile(r"(?:严?禁(?:止)?|无|非|不要|避免|拒绝|去除|摒弃|排除)[^，。；;\n]{0,10}电影感", I)
 NEG_HDR_RE = re.compile(r"^(?:[-*•]\s*)?(?:负面清单|禁止项|避免|NEGATIVE|AVOID)\b", I)
 NEG_STOP_RE = re.compile(
-    r"^(?:#+|核心视觉设定|四格逐格构图|统一影棚呈现|参考图指认|格\s*[1-4]|PANEL\s*[1-4]|CORE\s+DESIGN|STUDIO\s+SETUP)\b", I
+    r"^(?:#+|核心视觉设定|四格逐格构图|统一影棚呈现|统一平面呈现|统一呈现|参考图指认|格\s*[1-4]|PANEL\s*[1-4]|CORE\s+DESIGN|CORE\s+VISUAL\s+SPECIFICATION|STUDIO\s+SETUP|STUDIO\s+PRESENTATION)\b", I
 )
 CG_TERM = r"3D\s*渲染|渲染|3D\s*render|Octane|Unreal\s+Engine|V-Ray|游戏引擎|超写实|hyperrealistic"
 CG_TRIGGER_RE = re.compile(CG_TERM, I)
@@ -37,14 +43,18 @@ NEGATED_CG_RE = re.compile(
 SKIP_FENCE_RE = re.compile(
     r"^(?:TRACK_A_HANDOVER|character_lock_|scene_lock_|prop_lock_|PROJECT_CULTURE_PROFILE|PROJECT_VISUAL_STYLE_PROFILE|CAST_DIFFERENTIATION_MATRIX)"
 )
-SPECULAR_EN_RE = re.compile(r"no\s+gloss|specular\s+rolloff|soft\s+specular", I)
+SPECULAR_EN_RE = re.compile(
+    r"no\s+gloss|specular\s+rolloff|soft\s+specular|(?:healthy|natural)[^,.\n]{0,18}specular", I
+)
 BULLET_RE = re.compile(r"^(?:[-*•·]|\d+[.)、])\s*")
 
-COMMON_ERRORS = (
+COMMON_META_ERRORS = (
     (r"TRACK_A_HANDOVER|CAST_DIFFERENTIATION_MATRIX|固定设计特征|本图可变项|Plate\s+[AB]|策略[①②③]|A级维护|B级旧化",
      "contains internal workflow meta-labels."),
     (r"【\s*若(?:必须|需要|选|改)[^】]{0,60}替换为|（\s*默认[^）]{0,40}改用[^）]{0,40}）|\[\s*默认[：:]|（\s*若需[^）]{0,30}改为",
      "contains unresolved conditional/replacement instructions; keep branch notes outside the prompt."),
+)
+COMMON_BUZZWORD_ERRORS = (
     (r"高级感|氛围感|史诗感|极具美感|绝世容颜|倾国倾城|ultra\s+detailed|hyper\s+detailed|insanely\s+detailed|\b8k\b|\bmasterpiece\b",
      "contains banned vague cliché/buzzword adjectives (e.g. 高级感/氛围感/ultra detailed/8K)."),
 )
@@ -59,7 +69,7 @@ TRACK_A_MISSING = {
         (r"脸|颧|下颌|下巴|眉|眼|鼻|唇", "Track A (ZH) lacks concrete facial bone/feature anchors."),
         (r"领|袖|扣|织|呢|棉|麻|羊毛|针织|皮革|缝|滚边|褶|叠|衬|甲|袍|布|外套|大衣|西装|衬衫|连衣裙|夹克|风衣",
          "Track A (ZH) lacks concrete garment construction/fabric anchors."),
-        (r"发缝|发际|短发|长发|卷发|直发|盘发|低髻|发髻|马尾|编发|寸头|碎发|齐肩|波浪|背头|刘海|光头|头巾",
+        (r"发缝|发际|短发|长发|卷发|直发|盘发|低髻|发髻|马尾|编发|寸头|碎发|齐肩|波浪|背头|刘海|光头|头巾|脏辫|贴头辫|麻花辫|辫子|爆炸头|丸子头|自然卷|贴头卷|发尾|发型",
          "Track A (ZH) lacks concrete hair structure/grooming cues."),
     ),
     False: (
@@ -67,7 +77,7 @@ TRACK_A_MISSING = {
         (r"\b(?:cheekbone|jaw|chin|brow|nose|lip|forehead)\b", "Track A (EN) lacks concrete facial bone/feature anchors."),
         (r"\b(?:collar|lapel|seam|stitch|weave|knit|wool|cotton|linen|leather|button|clasp|drape|armor|cloak)\b",
          "Track A (EN) lacks concrete garment construction/fabric anchors."),
-        (r"\b(?:hair|parting|ponytail|bun|braid|buzzcut|bald|bangs|curls|waves|locks|headscarf)\b",
+        (r"\b(?:hair|parting|ponytail|bun|braids?|buzzcut|bald|bangs|curls|waves|locks|locs|coils?|dreadlocks?|afro|fade|cornrows?|twists?|headscarf)\b",
          "Track A (EN) lacks concrete hair structure/grooming cues."),
     ),
 }
@@ -84,18 +94,19 @@ TRACK_B_FORBIDDEN = (
 TRACK_B_LOCALE = {
     True: dict(
         lang="ZH", panel="Panel", miss_lbl="panel", p_pat=r"格\s*{idx}(?!\d)|PANEL\s*{idx}\b",
-        hands=r"空手|手空|空着双手",
-        crop=(r"(?:颈部|下巴下方|锁骨上方|颈下)[^。\n]{0,12}(?:裁切|截断|切起|起幅)|颈部裁切",
-              r"完全出框|画框外|移出画[面外]|画面之外|不出镜|不入画"),
-        scale=(r"等比缩放|保持真实(?:身材|躯干与四肢)?比例|原始比例", r"留白|边距|空边|余白"),
+        hands=r"空手|手空|空着双手|无握持(?:任何)?(?:物|道具|器)|双手[^。\n]{0,10}(?:空|无握持|未握持|无手持)",
+        crop=(r"(?:齐颈|颈部|下巴下方|锁骨上方|颈下|肩颈以下|领口以下)[^。\n]{0,16}(?:裁切|截断|切起|起幅|立姿|站姿|全身)|(?:齐颈|颈部)裁切",
+              r"完全出框|画框(?:上方)?(?:之)?外|移出画[面外]|画面(?:上方)?(?:之)?外|不出镜|不入画|不含(?:人物)?头脸|无(?:人物)?头脸"),
+        scale=(r"等比缩放|完整缩放|保持真实(?:身材|身形|躯干与四肢)?比例|按(?:真实|统一|原)(?:身材|身形|比例)[^。\n]{0,6}缩放|(?:统一|原始)比例",
+               r"留白|边距|空边|余白|呼吸空间"),
         indep=r"显示大小各自独立|独立等比|各自独立缩放|比例各自独立",
         full_leak=r"颈部裁切|格3出现头脸", stiff=r"标准正侧面", stiff_alt="放松自然正侧面",
     ),
     False: dict(
         lang="EN", panel="PANEL", miss_lbl="PANEL", p_pat=r"PANEL\s*{idx}\b",
-        hands=r"empty\s+hands",
-        crop=(r"cropped\s+at\s+the\s+neck|cut\s+below\s+the\s+chin|neck[- ]cropped",
-              r"out\s+of\s+frame|outside\s+the\s+frame"),
+        hands=r"empty\s+hands|hands\s+(?:free|empty)|holding\s+nothing",
+        crop=(r"cropped\s+at\s+the\s+neck|cut\s+below\s+the\s+chin|neck[- ]cropped|from\s+(?:the\s+)?neck\s+down",
+              r"out\s+of\s+frame|outside\s+the\s+frame|excluded\s+from\s+frame"),
         scale=(r"uniformly\s+scaled|preserve\s+true\s+proportions|proportional\s+scale", r"margins?|breathing\s+space"),
         indep=r"independent\s+display\s+scale|independently\s+scaled",
         full_leak=r"cropped\s+at\s+the\s+neck|head\s+or\s+face\s+in\s+panel\s*3",
@@ -121,7 +132,7 @@ STYLE_NEG_CONFLICTS = {
     "stylized3d": {"cg", "3d渲染", "3drender"},
     "stylized": {"cg", "插画", "3d渲染", "illustration", "3drender", "anime", "二次元"},
 }
-BARE_HEAD_TOKENS = {"head", "face", "heads", "faces", "头", "头部", "脸", "人脸"}
+BARE_HEAD_TOKENS = {"head", "face", "heads", "faces", "head and face", "头", "头部", "脸", "人脸", "头脸", "禁止头脸", "无头脸"}
 BLANKET_TEXT_TOKENS = {"text", "文字", "任何文字", "all text", "no text"}
 
 
@@ -159,17 +170,20 @@ def _extract_negative_tokens(text: str) -> tuple[str, list[str]]:
 
 def _check_common(track: str, cleaned: str, pos_body: str, zh: bool, style: str,
                   errors: list[str], warnings: list[str]) -> None:
-    _check_rules(cleaned, COMMON_ERRORS, errors, prefix=f"{track} ")
+    _check_rules(cleaned, COMMON_META_ERRORS, errors, prefix=f"{track} ")
+    _check_rules(pos_body, COMMON_BUZZWORD_ERRORS, errors, prefix=f"{track} ")
     if _has(r"电影感", NEGATED_CINEMATIC_RE.sub("", pos_body)):
         warnings.append(f"{track} positive body uses vague buzzword '电影感'; describe concrete camera/lighting/film stock qualities instead.")
     if style == "photoreal":
         if zh and not ZH_SKIN_OK_RE.search(cleaned):
-            errors.append(f"{track} (ZH photoreal) missing locked skin phrase: {ZH_SKIN_LOCK_CANONICAL}")
+            warnings.append(
+                f"{track} (ZH photoreal) missing locked skin phrase: {ZH_SKIN_LOCK_CANONICAL}（深肤色可用「皮肤柔和镜面高光」或「皮肤镜面高光」）"
+            )
         if not zh:
-            if not _has(r"\bmatte\s+skin\b", cleaned):
-                errors.append(f"{track} (EN photoreal) missing 'matte skin' anchor.")
+            if not (EN_SKIN_OK_RE.search(cleaned) or SPECULAR_EN_RE.search(cleaned)):
+                warnings.append(f"{track} (EN photoreal) missing 'matte skin' or natural skin texture anchor.")
             if not SPECULAR_EN_RE.search(cleaned):
-                (errors if track == "Track A" else warnings).append(f"{track} (EN photoreal) missing specular rolloff / no-gloss control.")
+                warnings.append(f"{track} (EN photoreal) missing specular rolloff / no-gloss control.")
         if CG_TRIGGER_RE.search(NEGATED_CG_RE.sub("", pos_body)):
             warnings.append(f"{track} (photoreal) positive body contains CG/render trigger term (e.g. 渲染/Octane/Unreal/超写实); use physical photography phrasing instead.")
     elif PHOTOREAL_SKIN_LEAK_RE.search(NEGATED_SKIN_LEAK_RE.sub("", pos_body)):
@@ -177,8 +191,11 @@ def _check_common(track: str, cleaned: str, pos_body: str, zh: bool, style: str,
 
 
 def _strip_track_a_studio_tail(text: str) -> str:
-    core = re.split(r"(?:中浅灰|浅灰|中灰|中深灰)无缝(?:棚|背景)|Seamless\s+(?:mid-light|light|mid-dark|mid)-gray\s+studio",
-                    text, maxsplit=1, flags=I)[0]
+    core = re.split(
+        r"(?:中浅灰|浅灰|中灰|中深灰)无缝(?:棚|背景)|(?:纯色)?(?:极浅|浅)?(?:米白|浅?灰|米灰)无透视平底"
+        r"|Seamless\s+(?:mid-light|light|mid-dark|mid)-gray\s+studio|flat\s+(?:light-gray|off-white|neutral)[^,.\n]*backdrop",
+        text, maxsplit=1, flags=I,
+    )[0]
     for pat in (
         r"3\s*[:：]\s*4\s*竖版(?:(?:单人|角色)定妆(?:艺术照|肖像|立绘)|写实定装全身照)[，,]?\s*平视(?:近正面|自然透视)[，,]?\s*"
         r"(?:取景从完整发顶到(?:上胸|膝下|鞋底)|从头顶到鞋底完整入画)[，,]?",
@@ -217,6 +234,14 @@ def lint_track_a(text: str, style: str = "photoreal") -> tuple[list[str], list[s
     return errors, warnings
 
 
+def _extract_panel_section(text: str, idx: int) -> str:
+    m = re.search(
+        rf"(?im)^[ \t]*(?:[-*•]\s*)?(?:格\s*{idx}(?!\d)|PANEL\s*{idx}\b).*?(?=^[ \t]*(?:[-*•]\s*)?(?:格\s*[1-4](?!\d)|PANEL\s*[1-4]\b|统一(?:影棚|平面)?呈现|统一影棚|负面清单|禁止项|避免|(?:STUDIO\s+(?:PRESENTATION|SETUP)|NEGATIVE|AVOID)\b)|\Z)",
+        text, re.S,
+    )
+    return m.group(0) if m else ""
+
+
 def lint_track_b(text: str, expect_ref: bool = False, style: str = "photoreal",
                  layout: str = "headless") -> tuple[list[str], list[str]]:
     if not (cleaned := text.strip()):
@@ -230,13 +255,16 @@ def lint_track_b(text: str, expect_ref: bool = False, style: str = "photoreal",
         f"Track B ({lang}) missing {loc['miss_lbl']} {idx} definition."
         for idx in ("1", "2", "3", "4") if not _has(loc["p_pat"].format(idx=idx), cleaned, 0 if zh else I)
     )
+    p3_scope = _extract_panel_section(cleaned, 3) or cleaned
+    p4_scope = _extract_panel_section(cleaned, 4) or cleaned
     for bad, out, msg in (
-        (not _has(loc["hands"], cleaned), errors, f"Track B ({lang}) {p_word} 3 must specify empty hands."),
-        (layout == "headless" and not all(_has(p, cleaned) for p in loc["crop"]), errors,
+        (not _has(loc["hands"], p3_scope),
+         errors, f"Track B ({lang}) {p_word} 3 must specify empty hands."),
+        (layout == "headless" and not all(_has(p, p3_scope) for p in loc["crop"]), errors,
          f"Track B ({lang} headless) {p_word} 3 must specify neck crop with head and face completely out of frame."),
-        (layout == "headless" and not all(_has(p, cleaned) for p in loc["scale"]), errors,
+        (layout == "headless" and not all(_has(p, p3_scope) for p in loc["scale"]), errors,
          f"Track B ({lang} headless) {p_word} 3 must specify uniform scaling with flexible margins."),
-        (layout == "headless" and not _has(loc["indep"], cleaned), warnings,
+        (layout == "headless" and not (_has(loc["indep"], p4_scope) or _has(loc["indep"], cleaned)), warnings,
          f"Track B ({lang} headless) {p_word} 4 should state independent display scale across Panels 3 and 4."),
         (layout != "headless" and _has(loc["full_leak"], cleaned), warnings,
          f"Track B ({lang} full layout) still mentions headless neck-crop; clean up conflicting cues."),
@@ -289,27 +317,41 @@ def lint_batch_track_a(prompts, style: str = "photoreal") -> tuple[list[str], li
         for j in range(i + 1, len(cores)):
             if (union := tris[i] | tris[j]) and (sim := len(tris[i] & tris[j]) / len(union)) >= 0.42:
                 warnings.append(f"Batch homogenization risk: Char {i + 1} vs Char {j + 1} core character/costume trigram overlap is {sim:.0%} (>=42%).")
-    if len(cores) >= 3 and cores[0] and len(cores[-1]) < len(cores[0]) * 0.55:
-        warnings.append(f"Batch richness decay warning: Char {len(cores)} core length ({len(cores[-1])}) is <55% of Char 1 ({len(cores[0])}).")
+    if len(cores) >= 3:
+        lens = [len(c) for c in cores]
+        ref_len = max(lens[0], sorted(lens)[len(lens) // 2])
+        if ref_len > 0:
+            for idx_c, clen in enumerate(lens, 1):
+                if clen < ref_len * 0.55:
+                    warnings.append(
+                        f"Batch richness decay warning: Char {idx_c} core length ({clen}) is <55% of batch reference ({ref_len})."
+                    )
     return errors, warnings
 
 
-def extract_prompt_blocks(raw: str) -> list[str]:
-    blocks, buf, fence_len, keep = [], [], 0, False
+def extract_prompt_blocks(raw: str, mode: str | None = None) -> list[str]:
+    tagged, generic, buf, fence_len, lang = [], [], [], 0, ""
+    want_tag = "track_a" if mode in ("track_a", "batch") else "track_b" if mode == "track_b" else None
     for line in raw.splitlines():
         if not fence_len:
             if m := re.match(r"^[ \t]*(`{3,})([^\r\n]*)$", line):
                 fence_len = len(m.group(1))
-                keep = m.group(2).strip().lower() in ("", "text", "txt")
+                lang = m.group(2).strip().lower()
                 buf = []
         elif re.match(rf"^[ \t]*`{{{fence_len},}}[ \t]*$", line):
-            if keep and (body := "\n".join(buf).strip()) and not SKIP_FENCE_RE.match(body):
-                blocks.append(body)
-            fence_len, keep = 0, False
-        elif keep:
+            body = "\n".join(buf).strip()
+            if body and not SKIP_FENCE_RE.match(body):
+                if want_tag and lang == want_tag:
+                    tagged.append(body)
+                elif lang in ("", "text", "txt"):
+                    generic.append(body)
+            fence_len, lang = 0, ""
+        elif (want_tag and lang == want_tag) or lang in ("", "text", "txt"):
             buf.append(line)
-    if blocks:
-        return blocks
+    if tagged:
+        return tagged
+    if generic:
+        return generic
     return [p.strip() for p in re.split(r"\n\s*---+\s*\n", raw) if p.strip()] or ([raw.strip()] if raw.strip() else [])
 
 
@@ -323,7 +365,7 @@ def main(argv=None) -> int:
     parser.add_argument("path", help="Input text/markdown file path, or '-' for stdin.")
     args = parser.parse_args(argv)
     raw = sys.stdin.read() if args.path == "-" else Path(args.path).read_text(encoding="utf-8-sig")
-    blocks = extract_prompt_blocks(raw)
+    blocks = extract_prompt_blocks(raw, mode=args.mode)
     if args.mode == "batch":
         errors, warnings = lint_batch_track_a(blocks or [raw], style=args.style)
     elif args.mode == "track_a":

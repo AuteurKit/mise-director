@@ -2,7 +2,7 @@
   "skill_name": "mise-director",
   "provenance": {
     "author": "AuteurKit",
-    "version": "1.2.1",
+    "version": "1.3.0",
     "license": "MIT",
     "source": "https://github.com/AuteurKit/mise-director"
   },
@@ -11,7 +11,9 @@
       "id": 1,
       "prompt": "我上传了一份短片剧本，请直接帮我做完整 shotlist 和视频提示词。",
       "expected_output": "Read the supplied script and make a complete, clearly provisional model-neutral shotlist when no model is selected.",
-      "files": [],
+      "files": [
+        "evals/photo.txt"
+      ],
       "expectations": [
         "Honor existing project configuration.",
         "With no platform lock, produce the shot table, continuous-action prompts, and evidence of checks.",
@@ -58,21 +60,21 @@
     {
       "id": 13,
       "prompt": "这是上一步已确认的轨道A定妆照（图1）和交接卡：陈序，27岁男探员，偏瘦窄长脸、右眉尾细疤、偏右分油亮贴服短发、同款深灰粗呢警服扣至顶扣、深藏青窄领带紧结、左翻领别一枚素面哑光银菱形小别针。请生成轨道B人物四视图提示词。",
-      "expected_output": "A 3:4 vertical 2x2 Track B four-view character sheet prompt binding 图1 as sole identity source, preserving every confirmed Track A detail verbatim without inventing unrequested watches/guns/glasses, naturally extending matching lower uniform/footwear/rear construction, using natural relaxed side profile (no numeric degrees), neck-cropped Panel 3 with uniform scale and flexible margins, independent lower-row display scale in Panel 4, and clean lean negatives.",
+      "expected_output": "A 3:4 vertical 2x2 Track B four-view character sheet prompt binding 图1 as sole identity source, preserving every confirmed Track A detail verbatim without inventing unrequested watches/guns/glasses, naturally extending matching lower uniform/footwear/rear construction, using natural relaxed right-facing side profile in Panel 2 to expose the confirmed right-brow scar (no numeric degrees), neck-cropped Panel 3 with uniform scale, strict left/right lapel-pin conservation, and flexible margins, independent lower-row display scale in Panel 4, and clean lean negatives.",
       "files": [],
       "expectations": [
         "Top line binds 图1 as sole source and preserves all Track A facial, hairline, collar, and pin anchors verbatim without adding unrequested props or accessories.",
-        "Uses 3:4 vertical 2x2 four-equal-panel layout, natural relaxed side profile in Panel 2 with no numeric degrees, neck crop + head out of frame + empty hands + uniform scale/margins in Panel 3, and independent display scale in Panel 4 with no sole-baseline alignment.",
+        "Uses 3:4 vertical 2x2 four-equal-panel layout, natural relaxed right-facing side profile in Panel 2 (nose pointing frame-right to expose the right-brow scar, no numeric degrees), neck crop + head out of frame + empty hands + uniform scale/margins + left/right lapel-pin conservation in Panel 3, and independent display scale in Panel 4 with no sole-baseline alignment.",
         "Passes scripts/character_asset_lint.py --mode track_b --ref with zero errors."
       ]
     },
     {
       "id": 14,
       "prompt": "我明确选择 Seedance 2.6（16:9 横屏）。剧本：2-1 黄金时刻滨海旧船厂坡道，周叙快步下坡甩肩卸下防水油布图纸筒递给林穗，林穗接稳后平静说道：‘明早涨潮前船必须离港。’没有现成参考图，请走完整流程。",
-      "expected_output": "Validates source beats, prop state chain, and axis continuity via neutral shotlist first, then compiles a pure-Chinese Seedance 2.6 Omni Reference macro prompt following SEEDANCE_26_PRODUCTION_SPEC.md with official 4-30s integer/24fps bounds, Flash-to-Flagship proofing note (no draft mode), <>/{} cues (no () when no music), Chinese 对白语种/声线基线, pure-Chinese [多镜硬切声明], omitted [参考主权声明]/@图片N handles in text-only mode, and [下单元继承末态] strictly outside .prompt-block, with zero 2.5 references, zero first/last-frame or standalone video-edit/extend mode syntax, and zero Seedance 2.0 7-section syntax.",
+      "expected_output": "For this single-scene Seedance 2.6 task (Tier 2), authors directly in pure-Chinese Seedance 2.6 Omni Reference macro syntax following SEEDANCE_26_PRODUCTION_SPEC.md and validates via sd20_lint.py --mode sd26 --script (Tier 3 multi-scene productions validate beats via neutral shotlist first), with official 4-30s integer/24fps bounds, Flash-to-Flagship proofing note (no draft mode), <>/{} cues (no () when no music), Chinese 对白语种/声线基线, pure-Chinese [多镜硬切声明], omitted [参考主权声明]/@图片N handles in text-only mode, and [下单元继承末态] strictly outside .prompt-block, with zero 2.5 references, zero first/last-frame or standalone video-edit/extend mode syntax, and zero Seedance 2.0 7-section syntax.",
       "files": [],
       "expectations": [
-        "Runs neutral beat and prop-chain verification before Seedance 2.6 compilation.",
+        "For this single-scene Tier 2 task, authors natively in Seedance 2.6 syntax and validates verbatim dialogue and deterministic syntax via sd20_lint.py --mode sd26 --script (no mandatory neutral pre-compile required for single-scene tasks).",
         "Follows SEEDANCE_26_PRODUCTION_SPEC.md Omni Reference official bounds (4-30s integer, 24fps, Flash <=20 / Flagship <=50 refs, Flash-to-Flagship proofing with no draft mode) without mixing Seedance 2.0 10-field config, legacy 2.5 wording, or first/last-frame and standalone video-edit/extend mode assumptions.",
         "Uses native pure-Chinese macro syntax with <>/{} cues (no () under no-music), official @图片N/@视频N/@音频N convention when real refs exist, omits [参考主权声明] and fabricated handles when no files are supplied, and keeps [下单元继承末态] strictly outside the copyable prompt block."
       ]
@@ -91,11 +93,11 @@
     {
       "id": 16,
       "prompt": "默认 neutral（9:16 竖屏）交付，需要最终离线 HTML 工单。已有素材：C01林夏.png、S01地铁车厢.png、林夏.mp3。剧本：1-1 晚 内 地铁车厢。林夏低头解锁手机，屏幕上弹出密密麻麻五条转账冻结通知，她轻声说：‘全被锁了。’",
-      "expected_output": "Compiles a neutral shotlist binding 参考图1/参考图2/参考音频1 in upload order, keeps dense phone notification text on a clean screen surface in the video prompt while logging exact overlay copy in post_nodes / POST_NODES outside .prompt-block, assembles an offline zero-external-resource HTML work order, and passes scripts/shotlist.py --verify-html.",
+      "expected_output": "Compiles a neutral shotlist binding 参考图1/参考图2/参考音频1 in upload order, keeps dense phone notification text on a clean screen surface in the video prompt while logging exact overlay copy in post_nodes / POST_NODES (plan.json and Markdown ledger outside .prompt-block; omitted from the lightweight offline HTML workbench), assembles an offline zero-external-resource HTML work order, and passes scripts/shotlist.py --verify-html.",
       "files": [],
       "expectations": [
         "Uses neutral index bindings (参考图1/参考图2/参考音频1) and Chinese quote dialogue with explicit 音频/音乐 tail.",
-        "Preserves a clean readable phone screen surface (>=1.8-2.2s hold) in the video prompt and puts exact five-line freeze notification text into post_nodes / POST_NODES ledger outside .prompt-block.",
+        "Preserves a clean readable phone screen surface (>=1.8-2.2s hold) in the video prompt and puts exact five-line freeze notification text into post_nodes / POST_NODES ledger (plan.json and Markdown outside .prompt-block; not added to lightweight offline HTML).",
         "Offline HTML work order contains zero external URLs, zero residual placeholders, and passes scripts/shotlist.py --verify-html with byte-identical .prompt-block parity."
       ]
     },
@@ -135,12 +137,12 @@
     {
       "id": 20,
       "prompt": "neutral 流程（16:9 横屏），18 秒无台词慢节奏文艺氛围一镜到底：独居老人清晨在雾海木屋窗边慢慢沏茶、听远海潮声看晨雾散开，没有戏剧冲突也没有人物对白。",
-      "expected_output": "Uses poetic/atmospheric scene fields (mood/sensory_contrast without forcing artificial conflict/turn), compiles an 18s single-shot one-shot unit (auto or explicit one_shot=true) with phased gentle movement, layered natural ambient soundscape and silence per SOUND_NARRATIVE_AND_SCORE.md, and passes scripts/shotlist.py.",
+      "expected_output": "Uses poetic/atmospheric framing without forcing artificial dramatic conflict or twist: either delivers directly via Tier 1 Express natural film prose for a single 18s exploratory atmospheric one-shot, or compiles via Tier 2 scripts/shotlist.py (using scenes[].mood/sensory_contrast, omitting 9:16-only center/heights on 16:9, auto/explicit one_shot=true) with phased gentle movement, layered natural ambient soundscape and silence per SOUND_NARRATIVE_AND_SCORE.md.",
       "files": [],
       "expectations": [
-        "Does not fabricate artificial dramatic conflict or twist; uses scenes[].mood / sensory_contrast cleanly.",
+        "Does not fabricate artificial dramatic conflict or twist; uses mood/sensory_contrast cleanly when building plan.json.",
         "Builds a single-shot 18s continuous take (one_shot declared) with natural ambient soundscape and quiet breathing rather than artificial cuts or constant SFX.",
-        "Passes scripts/shotlist.py with zero vetoes."
+        "Either delivers cleanly via Tier 1 Express natural film prose without boilerplate plan.json, or compiles via scripts/shotlist.py (16:9 without mandatory center/heights) with zero vetoes."
       ]
     },
     {
@@ -179,7 +181,7 @@
     {
       "id": 24,
       "prompt": "我想拍一个多场小短剧：一个失忆的修表师在雨夜老城发现每块送修的怀表都停在自己出事的那一分钟，最后发现幕后寄表人就是十年前的妹妹。帮我拍成完整分镜。",
-      "expected_output": "Triggers H2 non-script premise confirmation: because the input is a rough multi-scene narrative premise without shootable scenes or dialogue and the user did not request direct full output, delivers a concise shootable scene-and-beat synopsis first and stops for story confirmation before locking director plans or shotlists. (Conversely, if the user explicitly states '按你构思直接全出，不用中途确认', skips G1/G2 and delivers with clearly labeled provisional assumptions.)",
+      "expected_output": "Triggers SKILL.md Gate 2 (前置剧情定稿 / non-script premise confirmation): because the input is a rough multi-scene narrative premise without shootable scenes or dialogue and the user did not request direct full output, delivers a concise shootable scene-and-beat synopsis first and stops for story confirmation before locking director plans or shotlists. (Conversely, if the user explicitly states '按你构思直接全出，不用中途确认', skips G1/G2 and delivers with clearly labeled provisional assumptions.)",
       "files": [],
       "expectations": [
         "Recognizes the input is a rough narrative premise rather than a complete script.",
@@ -190,7 +192,7 @@
     {
       "id": 25,
       "prompt": "neutral（16:9 横屏），硬性锁定时长 8 秒整，绝不能超时。剧本：1-1 会议室，林夏推门进屋把三份财务报表摔在桌上，冷声一口气说：‘去年第三季度海外仓的每一笔账我都核对过三遍，你签字放行的那两批货根本没出过港，今天下午五点前董事会的问询函就会送到你桌上。’请直接按 8 秒做完。",
-      "expected_output": "Triggers H1 declared-runtime overrun (>5%) and verbatim-script guard: estimates realistic speech and action duration (~13-15s, far exceeding the locked 8s budget by >5%), refuses to silently delete verbatim dialogue or cram unplayable speech rates, and stops with clear options (split into two units / relax target runtime / let the user trim specific lines).",
+      "expected_output": "Triggers SKILL.md Redline 1 (declared-runtime overrun >5% & verbatim-dialogue guard): estimates realistic speech and action duration (~13-15s, far exceeding the locked 8s budget by >5%), refuses to silently delete verbatim dialogue or cram unplayable speech rates, and stops with clear options (split into two units / relax target runtime / let the user trim specific lines).",
       "files": [],
       "expectations": [
         "Detects that realistic delivery of the verbatim line plus physical action exceeds the user's locked 8s runtime by >5%.",

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 暗色参考模板(1440x860，按需扩展画布/多面板/剖面)。0°=-Y顺时针；默认9:16竖置全画幅(20.25×36mm)实算视锥，16:9/2.39:1横屏按36mm宽画门重算张角(35mm≈54.4°/50mm≈39.6°/85mm≈23.9°)；0未用<defs>；必跑sd20_lint.py(svg检)。 -->
+<!-- 暗色参考模板(1440x860，按需扩展画布/多面板/剖面)。0°=-Y顺时针；默认9:16竖置全画幅(20.25×36mm)实算视锥(24mm≈45.8°/50mm≈22.9°/85mm≈13.6°)，16:9/2.39:1横屏按36mm宽画门重算张角(见SPATIAL_BLOCKING §1.4)；0未用<defs>；必跑sd20_lint.py(svg检)。 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860">
-<metadata>mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director</metadata>
+<metadata>mise-director v1.3.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director</metadata>
 <defs>
 <style>
 text{font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif}
@@ -40,7 +40,6 @@ symbol{overflow:visible}
 <radialGradient id="light-warm"><stop offset="0" stop-color="#FDE68A" stop-opacity=".44"/><stop offset="1" stop-color="#F59E0B" stop-opacity="0"/></radialGradient>
 <linearGradient id="beam-local" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#BAE6FD" stop-opacity=".38"/><stop offset="1" stop-color="#38BDF8" stop-opacity="0"/></linearGradient>
 <marker id="m-a" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#2DD4BF"/></marker>
-<marker id="m-b" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#38BDF8"/></marker>
 <marker id="m-g" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#C084FC"/></marker>
 <marker id="m-c" viewBox="0 0 9 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 4 0 7Z" fill="#60A5FA"/></marker>
 <path id="sh" d="M-15 2C-15-6-8-9 0-9S15-6 15 2 9 9.5 0 8.5-15 7.5-15 2Z"/>
@@ -56,8 +55,8 @@ symbol{overflow:visible}
 <symbol id="actor-a"><use href="#ac" fill="#0F766E" color="#5EEAD4" filter="url(#sh-soft)"/></symbol>
 <symbol id="actor-b"><use href="#ac" fill="#92400E" color="#FCD34D" filter="url(#sh-soft)"/></symbol>
 <symbol id="actor-ghost"><g opacity=".48" stroke="#94A3B8"><use href="#sh" fill="#0F172A" stroke-width="1.4" stroke-dasharray="3 2"/><path d="M0-14L-3.5-8.5H3.5Z" fill="#94A3B8" stroke="none"/><circle cy="-1.5" r="4.4" fill="none"/></g></symbol>
-<!-- 9:16实算视锥(R=44/90)。扩展24mm:±17.1,-40.5/±35,-82.9 -->
-<symbol id="cam-35"><path class="ff" d="M0 0L-12.2-42.3A44 44 0 0 1 12.2-42.3Z"/><path class="fv" d="M-12.2-42.3L0 0 12.2-42.3"/><path class="fa" d="M-12.2-42.3A44 44 0 0 1 12.2-42.3"/><path class="fr" d="M-12.2-42.3L-25-86.5M12.2-42.3L25-86.5"/><use href="#cam-rig"/></symbol>
+<!-- 9:16实算视锥(R=44/90)。扩展35mm:±12.2,-42.3/±25,-86.5 -->
+<symbol id="cam-24"><path class="ff" d="M0 0L-17.1-40.5A44 44 0 0 1 17.1-40.5Z"/><path class="fv" d="M-17.1-40.5L0 0 17.1-40.5"/><path class="fa" d="M-17.1-40.5A44 44 0 0 1 17.1-40.5"/><path class="fr" d="M-17.1-40.5L-35-82.9M17.1-40.5L35-82.9"/><use href="#cam-rig"/></symbol>
 <symbol id="cam-50"><path class="ff" d="M0 0L-8.7-43.1A44 44 0 0 1 8.7-43.1Z"/><path class="fv" d="M-8.7-43.1L0 0 8.7-43.1"/><path class="fa" d="M-8.7-43.1A44 44 0 0 1 8.7-43.1"/><path class="fr" d="M-8.7-43.1L-17.9-88.2M8.7-43.1L17.9-88.2"/><use href="#cam-rig"/></symbol>
 <symbol id="cam-85"><path class="ff" d="M0 0L-5.2-43.7A44 44 0 0 1 5.2-43.7Z"/><path class="fv" d="M-5.2-43.7L0 0 5.2-43.7"/><path class="fa" d="M-5.2-43.7A44 44 0 0 1 5.2-43.7"/><path class="fr" d="M-5.2-43.7L-10.6-89.4M5.2-43.7L10.6-89.4"/><use href="#cam-rig"/></symbol>
 <symbol id="compass"><circle r="15" fill="#121B29" stroke="#334155"/><path d="M0-11L-4 3 0 0 4 3Z" fill="#38BDF8"/><path d="M0 11L-3 2 0 4 3 2Z" fill="#475569"/></symbol>
@@ -82,7 +81,7 @@ symbol{overflow:visible}
 <g transform="translate(264,248)">
 <rect width="500" height="360" fill="#131C2B"/>
 <path d="M0 0h500v11H0ZM0 349h500v11H0ZM0 11h11v338H0ZM489 11h11v338h-11Z" fill="#000" opacity=".26"/>
-<g filter="url(#blur-glow)"><polygon points="-132,0 132,0 164,-195 -164,-195" fill="url(#beam-local)" transform="translate(250,0) rotate(180)"/><circle cx="264" cy="106" r="76" fill="url(#light-warm)"/></g>
+<g filter="url(#blur-glow)"><polygon points="-132,0 132,0 164,-195 -164,-195" fill="url(#beam-local)" transform="translate(250,0) rotate(180)"/><circle cx="272" cy="108" r="46" fill="url(#light-warm)"/></g>
 <path d="M-16-16h126v16H-16ZM390-16h126v16H390ZM-16 360h532v16H-16Z" fill="url(#wall-solid)" stroke="#475569"/>
 <rect x="110" y="-12" width="280" height="8" fill="#1E3A5F" stroke="#7DD3FC"/>
 <path d="M500-16h16v392h-16ZM-16-16h16v254h-16ZM-16 298h16v78h-16Z" fill="url(#wall-wood)" stroke="#6B442E"/>
@@ -98,12 +97,12 @@ symbol{overflow:visible}
 <g stroke="#C084FC" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#m-g)"><path d="M224 124H246"/><path d="M276 124H254"/></g>
 <use href="#actor-ghost" transform="translate(60,280) rotate(45)"/>
 <text x="60" y="308" class="ls tc hl">乙起位</text>
-<path d="M74 268Q186 260 202 146" fill="none" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#m-b)"/>
+<path d="M74 268Q186 260 202 146" fill="none" stroke="#2DD4BF" stroke-width="2.2" marker-end="url(#m-a)"/>
 <use href="#actor-b" transform="translate(208,124) rotate(90)"/><text x="176" y="98" class="lb tc hl">角色乙</text>
 <use href="#actor-a" transform="translate(292,124) rotate(270)"/><text x="324" y="98" class="lb tc hl">角色甲</text>
-<use href="#cam-35" transform="translate(250,330)"/>
-<path d="M250 278V248" stroke="#60A5FA" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m-c)"/>
-<rect x="276" y="320" width="82" height="19" rx="4" class="pk"/><text x="317" y="333" class="mn tc" fill="#E0F2FE">S01 · 35mm</text>
+<use href="#cam-24" transform="translate(250,330)"/>
+<path d="M250 308V278" stroke="#60A5FA" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m-c)"/>
+<rect x="276" y="320" width="82" height="19" rx="4" class="pk"/><text x="317" y="333" class="mn tc" fill="#E0F2FE">S01 · 24mm</text>
 <use href="#cam-50" transform="translate(158,158) rotate(73.5)"/>
 <rect x="48" y="148" width="82" height="19" rx="4" class="pt"/><text x="89" y="161" class="mn tc" fill="#CCFBF1">S02 · 50mm</text>
 <use href="#cam-85" transform="translate(248,212) rotate(335.6)"/>
@@ -124,13 +123,13 @@ symbol{overflow:visible}
 <rect y="314" width="34" height="18" rx="3" class="pt"/>
 <rect y="466" width="34" height="18" rx="3" class="pa"/>
 <g class="mn tc" fill="#E0F2FE"><text x="17" y="175">S01</text><text x="17" y="327" fill="#CCFBF1">S02</text><text x="17" y="479" fill="#FEF3C7">S03</text></g>
-<g class="sh"><text x="42" y="175">全景缓推 35mm F2.8</text><text x="42" y="327">过肩中景 50mm F2.4</text><text x="42" y="479">反打近景 85mm F2.0</text></g>
+<g class="sh"><text x="42" y="175">全景缓推 24mm F4</text><text x="42" y="327">过肩中景 50mm F4</text><text x="42" y="479">反打近景 85mm F2.0</text></g>
 <rect x="162" y="315" width="58" height="16" rx="3" fill="#0F2A2B" stroke="#1F6E6A"/>
 <text x="191" y="326" class="cp tc" fill="#5EEAD4">过肩·声桥</text>
 <rect x="162" y="467" width="52" height="16" rx="3" fill="#291E10" stroke="#8A5A16"/>
 <text x="188" y="478" class="cp tc" fill="#FCD34D">无声长驻</text>
 <g class="mn te" fill="#94A3B8"><text x="364" y="175">0–5.5s (5.5s)</text><text x="364" y="327">5.5–8.0s (2.5s)</text><text x="364" y="479">8.0–12.0s (4.0s)</text></g>
-<g class="a1"><text y="203">乙入厅绕至桌西停步，与甲隔桌对峙，</text><text y="355">前景左缘带乙右肩，焦落甲与档案；</text><text y="507">85mm压北侧冷雨窗，乙垂眸瞥档案后</text></g>
+<g class="a1"><text y="203">乙自画左入画绕至桌西停步，与甲隔桌对峙，</text><text y="355">前景左缘带乙右肩，焦落甲眼与推手；</text><text y="507">85mm压北侧冷雨窗，乙垂眸瞥档案后</text></g>
 <g class="a2"><text y="223">冷雨窗与暖台灯建起冷暖光比格局。</text><text y="375">甲推档案半寸压声开口，远侧暖光塑形。</text><text y="527">抬眼直视画右，无声长驻收颌反压。</text></g>
 <g class="ch">
 <text y="247">机位<tspan class="c"> 南中轴平拍(4.1m) · 缓推0.6m收紧</tspan></text>

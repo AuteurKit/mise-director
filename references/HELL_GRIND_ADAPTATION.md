@@ -4,7 +4,7 @@
 
 ## 一、资产版本可追溯
 
-在现有资产映射行追加：`asset_id / exact_filename / approved_version / role / canonical_descriptor / state_variant / applicable_scenes`。
+Phase 2 的 `*_lock` 提示词仅用于单卡美术定妆签核；进入 Phase 3/4 后以 `plan.json` 的 `assets{}` 与 `--ledger` 资产映射表作为唯一机检台账，不另建平行副本。长剧需追踪版本时，直接在现有映射行追加：`asset_id / exact_filename / approved_version / role / canonical_descriptor / state_variant / applicable_scenes`。
 - `canonical_descriptor` 只写稳定身份、服饰与永久地标；干湿、持有人、伤损与姿态归状态链。
 - 区分**实际文件名 / 内部资产 ID / 单单元本地上传槽位**；仅批准新版替代旧版，已有可用资产先接映射不盲目重做。
 - 局部修改标清“本次改变什么 / 其余保留什么”，保留原件另存变体；反复换脸或道具漂移先查版本、冲突参考与上传顺序，必要时补状态变体图、反打图或上段定稿末帧参考（HappyWan 若启用首尾帧，须注意其与多参考互斥）。

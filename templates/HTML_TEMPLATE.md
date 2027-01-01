@@ -13,7 +13,7 @@ Single shared offline HTML work order template for **platform-neutral (`neutral`
 1. **Zero external URLs**: No `http://`, `https://`, or `//` in `src`, `href`, `srcset`, `data`, `url()`, or `@import`; local system fonts and inline Base64 thumbnails / internal overhead blocking SVGs (`data:image/svg+xml;base64,...`, never added to upload manifests) only.
 2. **Exact `.prompt-block` parity**: Exactly one `<pre class="prompt-block">` per unit, HTML-escaped (`&`, `<`, `>`), byte-identical to confirmed Markdown, zero leading/trailing whitespace inside tag, zero residual `{PLACEHOLDER}`.
 3. **Class isolation**: Non-video copy blocks (e.g. Track A asset prompts) use `.asset-copy-block` — never any class matching `\bprompt-block\b`.
-4. **Single-source packaging**: `neutral` and Seedance 2.0 export directly via `scripts/shotlist.py --html-out` (reads §6 CSS / §7 JS verbatim); verify via `shotlist.py --verify-html`, `sd20_lint.py --html`, or `sd20_lint.py --mode sd26`.
+4. **Single-source packaging**: `neutral` and Seedance 2.0 export directly via `scripts/shotlist.py --html-out`, and Seedance 2.6 exports directly via `scripts/sd20_lint.py --mode sd26 <md> --html-out <out.html>` (all three reuse §6 CSS / §7 JS verbatim; agents do not need to read this template in normal production unless customizing layout); verify via `shotlist.py --verify-html`, `sd20_lint.py --html`, or `sd20_lint.py --mode sd26 --html`.
 5. **No fabricated paths**: Bind only verified local files; otherwise state `纯文字提案，未绑定参考文件`.
 
 ## 3. Platform Variables (`neutral` vs `Seedance 2.0` vs `Seedance 2.6`)
@@ -26,7 +26,7 @@ All three platforms share identical HTML structure, §6 CSS, and §7 JS; platfor
 | `{PLATFORM_SHORT}` | `Neutral · HappyWan` | `Seedance 2.0` | `Seedance 2.6` |
 | `{UPLOAD_HANDLE_SYNTAX}` | `参考图N` / `参考视频N` / `参考音频N` *(or `@文件名去后缀` when `ref_syntax="at"`)* | `@文件名去后缀` *(strictly ordered to match prompt top handles)* | `@图片N` / `@视频N` / `@音频N` *(EN: `@ImageN`/`@VideoN`/`@AudioN`)* |
 | `{VIDEO_PROMPT}` | Compiled `neutral` video prompt from `scripts/shotlist.py` | Compiled 7-section timed Seedance 2.0 prompt + 10-field style tail | Omni Reference macro prompt (`[参考主权声明]`..`[全局声场与防脏字]`; external `[下单元继承末态]` in `.handoff-note`) |
-| `{PARITY_LINT}` | `shotlist.py --verify-html` | `shotlist.py --verify-html` + `sd20_lint.py --html` | `shotlist.py` (`neutral` beats) + `sd20_lint.py --mode sd26` |
+| `{PARITY_LINT}` | `shotlist.py --verify-html` | `shotlist.py --verify-html` + `sd20_lint.py --html` | `sd20_lint.py --mode sd26 --html-out` / `--html` *(multi-scene/series also validates `neutral` beats via `shotlist.py`)* |
 
 ## 4. Document Skeleton
 
@@ -37,7 +37,7 @@ All three platforms share identical HTML structure, §6 CSS, and §7 JS; platfor
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="author" content="AuteurKit">
-  <meta name="generator" content="mise-director v1.2.1 (AuteurKit)">
+  <meta name="generator" content="mise-director v1.3.0 (AuteurKit)">
   <meta name="source" content="https://github.com/AuteurKit/mise-director">
   <title>{PROJECT_TITLE} — 场度 · Mise 曜石克莱因制片台</title>
   <style>/* Embed Section 6 CSS verbatim */</style>
@@ -783,7 +783,7 @@ dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; 
 
   const applySearch = () => {
     const q = ($("#searchInput")?.value || "").trim().toLowerCase(), isFocus = body.classList.contains("scope-focus");
-    let total = 0, vis = 0;
+    let total = 0, vis = 0, activeVis = 0;
     $$(".unit-block").forEach((u) => {
       let uVis = 0;
       $$(".shot-entry", u).forEach((card) => {
@@ -794,11 +794,21 @@ dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; 
         if (audit && q && show && !(($(".shot-top", card)?.textContent || "") + ($(".shot-body", card)?.textContent || "")).toLowerCase().includes(q) && audit.textContent.toLowerCase().includes(q)) audit.open = true;
         if (show) { vis += 1; uVis += 1; }
       });
+      if (u.dataset.unitId === activeUid) activeVis = uVis;
       u.hidden = isFocus ? u.dataset.unitId !== activeUid : Boolean(q) && uVis === 0;
     });
     const fs = $("#filterStatus"); if (fs) fs.hidden = !q;
-    const fc = $("#filterCount"); if (fc) fc.textContent = `命中 ${vis} / ${total} 镜`;
-    const es = $("#emptyState"); if (es) es.hidden = vis > 0 || total === 0;
+    const fc = $("#filterCount");
+    if (fc) fc.textContent = isFocus ? `本单元命中 ${activeVis} 镜（全集 ${vis} / ${total}）` : `命中 ${vis} / ${total} 镜`;
+    const es = $("#emptyState");
+    if (es) {
+      const emptyHere = total > 0 && Boolean(q) && (isFocus ? activeVis === 0 : vis === 0);
+      es.hidden = !emptyHere;
+      es.dataset.orig ||= es.textContent;
+      es.textContent = (isFocus && activeVis === 0 && vis > 0)
+        ? `当前聚焦单元无匹配镜头（其他单元共命中 ${vis} 镜，可切回全集通览或清空搜索）。`
+        : es.dataset.orig;
+    }
   };
   window.resetSearch = () => { const si = $("#searchInput"); if (si) si.value = ""; applySearch(); };
 
@@ -830,7 +840,7 @@ dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; 
     const prev = $("#focusPrevBtn"), next = $("#focusNextBtn");
     if (prev) prev.disabled = i <= 0;
     if (next) next.disabled = i < 0 || i >= unitIds.length - 1;
-    if (!isFocus) applySearch();
+    applySearch();
     updateGauge();
   };
 
@@ -849,7 +859,7 @@ dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; 
   const toggleLedger = (id, force) => {
     const target = document.getElementById(id);
     if (!target) return;
-    const open = force === true ? true : !target.classList.contains("is-open");
+    const open = typeof force === "boolean" ? force : !target.classList.contains("is-open");
     $$(".ledger-panel").forEach((p) => p.classList.toggle("is-open", p === target && open));
     $$("[data-ledger-target]").forEach((b) => b.classList.toggle("is-open", b.dataset.ledgerTarget === id && open));
     if (open) target.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -874,21 +884,22 @@ dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; 
     $(".upload-progress", box)?.classList.toggle("is-complete", n === checks.length);
   };
 
+  const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
   const openModal = (name) => {
     const d = details[name], modal = $("#assetModal");
     if (!d || !modal) return;
     modal.classList.remove("is-wide");
     $("#modalTitle").textContent = name + (d.code ? "  ·  " + d.code : "");
     const iw = $("#modalImgWrap"), src = thumbs[name];
-    iw.innerHTML = src ? `<img src="${src}" alt="">` : ""; iw.hidden = !src;
-    const q = (s) => String(s).replace(/"/g, "&quot;");
+    iw.innerHTML = src ? `<img src="${escAttr(src)}" alt="">` : ""; iw.hidden = !src;
     const rows = [
-      d.file && ["精确文件", `<button type="button" class="file-chip mono" data-copy-text="${q(d.file)}">${d.file}</button>${d.thumbNote ? ` <span class="muted">${d.thumbNote}</span>` : ""}`],
-      d.caution && ["操作注意", d.caution, " is-warn"],
-      d.role && ["职责定位", d.role],
-      d.lock && ["外观锚点", d.lock],
-      d.units?.length && ["登场单元", `${d.units.join(" · ")} &nbsp;<button type="button" class="plain asset-filter-link" data-filter-asset="${q(name)}">按此资产筛镜 →</button>`],
-      d.prompt && ["生图提示词", `<pre class="asset-copy-block" id="modalAssetPrompt">${d.prompt.replace(/</g, "&lt;")}</pre><div style="margin-top:8px;"><button type="button" class="btn-ghost" data-copy-target="modalAssetPrompt">复制生图词</button></div>`],
+      d.file && ["精确文件", `<button type="button" class="file-chip mono" data-copy-text="${escAttr(d.file)}">${esc(d.file)}</button>${d.thumbNote ? ` <span class="muted">${esc(d.thumbNote)}</span>` : ""}`],
+      d.caution && ["操作注意", esc(d.caution), " is-warn"],
+      d.role && ["职责定位", esc(d.role)],
+      d.lock && ["外观锚点", esc(d.lock)],
+      d.units?.length && ["登场单元", `${d.units.map(esc).join(" · ")} &nbsp;<button type="button" class="plain asset-filter-link" data-filter-asset="${escAttr(name)}">按此资产筛镜 →</button>`],
+      d.prompt && ["生图提示词", `<pre class="asset-copy-block" id="modalAssetPrompt">${esc(d.prompt)}</pre><div style="margin-top:8px;"><button type="button" class="btn-ghost" data-copy-target="modalAssetPrompt">复制生图词</button></div>`],
     ].filter(Boolean);
     $("#modalKv").innerHTML = rows.map(([k, v, c = ""]) => `<div class="modal-row"><span class="modal-k">${k}</span><span class="modal-v${c}">${v}</span></div>`).join("");
     modal.showModal ? modal.showModal() : modal.setAttribute("open", "");
@@ -896,11 +907,10 @@ dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; 
   const openBlocking = (uid) => {
     const stage = $(`.blocking-stage[data-open-blocking="${uid}"]`), img = stage && $("img", stage), modal = $("#assetModal");
     if (!stage || !img || !modal) return;
-    const esc = (s) => String(s || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     modal.classList.add("is-wide");
     $("#modalTitle").textContent = stage.dataset.blockingTitle || `${uid} · 俯视空间与光影调度图`;
     const iw = $("#modalImgWrap");
-    iw.innerHTML = `<img src="${img.src}" alt="${esc(img.alt)}">`; iw.hidden = false;
+    iw.innerHTML = `<img src="${escAttr(img.src)}" alt="${escAttr(img.alt)}">`; iw.hidden = false;
     $("#modalKv").innerHTML = `<div class="blocking-modal-cap"><span>${esc(stage.dataset.blockingCaption)}</span><span>矢量 SVG 离线内嵌 · 仅作导演与机位调度蓝图，严禁上传视频模型</span></div>`;
     modal.showModal ? modal.showModal() : modal.setAttribute("open", "");
   };
@@ -996,4 +1006,4 @@ dialog.asset-modal.is-wide .modal-img-wrap img { width: 100%; max-height: none; 
 })();
 ```
 
-<!-- provenance: mise-director v1.2.1 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->
+<!-- provenance: mise-director v1.3.0 | Author: AuteurKit | License: MIT | Source: https://github.com/AuteurKit/mise-director -->

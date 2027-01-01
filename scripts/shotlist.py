@@ -1,8 +1,8 @@
 """Compile a grounded director's plan. Reject incomplete boards before writing deliverables."""
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.3.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 __author__ = "AuteurKit"
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 __license__ = "MIT"
 __source__ = "https://github.com/AuteurKit/mise-director"
 
@@ -30,8 +30,8 @@ from sd20_lint import (
     ABSTRACT_POS, BRANCH_LEAK_RE, COMPASS, CROSS_UNIT_REF, FENCE, LEAK,
     SPOKEN, VALID_MEDIUMS, VERTICAL_TILT_RE, apply_speech_norm, audit_unit,
     check_ref_caps, check_style_policy, classify_sapi_margin, collapse,
-    html_parity_check, joins_line, parse_speech_norm, read, run_speech_probe,
-    scan_shot_common,
+    collect_svg_files, html_parity_check, joins_line, parse_speech_norm, read,
+    resolve_svg_file, run_speech_probe, scan_shot_common,
 )
 
 NEUTRAL_REF_RE = re.compile(r"参考(?:图|视频|音频)(\d+)")
@@ -66,44 +66,73 @@ PURE_ABSTRACT_ACTING_RE = re.compile(
     r"(?:激动|愤怒|伤心|难过|开心|高兴|悲伤|绝望|害怕|恐惧|紧张|焦虑|震惊|惊讶|痛苦|委屈|欣慰|悲痛欲绝|怒火中烧|心如刀割|情绪崩溃|崩溃|失落|冷漠|平静|犹豫|困惑|疑虑|动容|震撼|感动|愧疚|得意|狂喜|哀恸|悲愤|惊慌)[。！!.]*$"
 )
 EMPTY_STATIC_ACTING_RE = re.compile(
-    r"^(?:在原地|在那里|在那儿|静静地?|默默地?|只是|一直|仍|依然|继续)?(?:站着|站在原地|站在那里|站着不动|站立|坐着|坐在原地|坐着不动|原地不动|说话|开口|发声|张口|讲话|回应|说道|开口说|看着)[。，,！!.？?]*$"
+    r"^(?:在原地|在那里|在那儿|静静地?|默默地?|只是|一直|仍|依然|继续)?"
+    r"(?:(?:站着|站在原地|站在那里|站着不动|站立|坐着|坐在原地|坐着不动|躺着|原地不动|低头|抬头)(?:说话|开口|发声|张口|讲话|回应|说道|开口说|看着)?"
+    r"|说话|开口|发声|张口|讲话|回应|说道|开口说|看着)[。，,！!.？?]*$"
 )
 GAZE_CUE_RE = re.compile(r"背对|背影|背身|面向|朝向|朝画|面朝|望向|盯向|钉向|看向|注视|直视|斜视|俯瞰|俯视|仰望|仰视|平视|侧脸|视线|目光|凝视|回望|对望|深望")
 CUT_TRANSITION_RE = re.compile(
     r"(?:柔切|匹配切|动作切|视线切|声桥切|叠化|溶切|渐隐|切至|切入(?:镜头|近景|特写|大特写|中近景|中全景|中景|全景|远景|反打|下一?镜|画面)|转切|推切|跳切|硬切)"
 )
-_SELF_FOCAL_PRED_RE = re.compile(r"^(?:(?:全程|始终)?(?:跟焦|锁焦|合焦|移焦|拉焦|切焦|换焦|顺焦|对焦|定焦(?!镜头|光学|镜片|定焦)))")
+_SELF_FOCAL_PRED_RE = re.compile(
+    r"^(?:(?:全程|始终)?(?:跟焦|锁焦|合焦|移焦|拉焦|切焦|换焦|顺焦|对焦|定焦(?!镜头|光学|镜片|定焦))"
+    r"|(?:画面(?:全程|始终)?|全程|始终)?清晰(?:保持|呈现|定格))"
+)
 DOF_OPENER_RE = re.compile(r"^(?:极?浅景深|中浅景深|中深景深|大景深|深景深)")
 FOCAL_MM_RE = re.compile(r"(\d+(?:\.\d+)?(?:[-–—~]\d+(?:\.\d+)?)?)\s*mm", re.I)
 VAGUE = re.compile("电影感拉满|气氛到位|非常震撼|极其紧张|适当运镜|充满故事感|强烈情绪|富有感染力|高级感")
 PLACEHOLDER = re.compile(
-    r"待填|待定|(?<![如合一共连陪协不])同上(?!次|车|前|衣|楼|班)|参考前文|按需填写|(?<![A-Za-z0-9_])(?:TBD|TODO|XXX)(?![A-Za-z0-9_])|任选|自行发挥|\\n"
+    r"待填|待定|(?<![如合一共连陪协不])同上(?!次|车|前|衣|楼|班|台|阶|山|岸|路)|参考前文|按需填写|(?<![A-Za-z0-9_])(?:TBD|TODO|XXX)(?![A-Za-z0-9_])|任选|自行发挥|\\n"
 )
 _MOVE_PHASE_RE = re.compile(
     r"(?:随后|而后|接着|继而|然后|→|后转为|再转为|转为|后改为|再改为|改为|切回|渐停为|停为|收稳成|稳住成|即刻|随即转?|便转为|遂转为)"
     r"|见[^，。；\n]{1,10}(?:即刻|即|便|遂)"
+    r"|(?<=秒)[，。；]\s*(?!同时|伴随)"
     r"|[，。；]\s*(?=(?:②|③|④|步骤[②③④]|于?\s*\d+(?:\.\d+)?秒|第\d+(?:\.\d+)?秒|\d+(?:\.\d+)?(?:至|到|-|–|—)\d"
-    r"|再[^\s，。；]{0,3}(?:推|拉|摇|移|跟)|待|当|随着|片刻后|[^\s，。；]{1,6}后|至镜尾|到镜尾|后半[拍段]|下半[拍段]))"
-    r"|(?<=后)(?=[^\s，。；]{0,4}(?:推近|推进|拉远|跟拍|横移|摇摄|固定机位|锁定机位))"
+    r"|再[^\s，。；]{0,3}(?:推|拉|摇|移|跟|升|降|甩|环)|待|当|随着|片刻后"
+    r"|(?!同时|伴随|前后|向后|往后|退后|身后|背后)[^\s，。；]{1,6}(?<!前|向|往|退|身|背|随)后(?!拉|退|撤|仰|倾|移|摇|坐|靠|视|景)"
+    r"|至[^\s，。；]{1,6}|到镜尾|后半[拍段]|下半[拍段]"
+    r"|(?!同时|伴随|并)[^\s，。；]{1,8}(?<!顺|方|轻|随)(?:即|便|遂)))"
+    r"|(?<=[^前向往退身背随，。；\s]后)(?=[^\s，。；]{0,4}(?:推近|推进|拉远|跟拍|横移|摇摄|环绕|甩镜|升降|拉升|垂降|固定机位|锁定机位))"
 )
 _SUBJECT_INFRAME_MOVE_RE = re.compile(
-    r"(?:人群|路人|行人|身影|黑影|车辆|车流|车影|背影|角色|前景|后景|背景|门外|窗外|光影|雨幕|烟雾)[^，。；\n]{0,12}(?:横移|推近|推进|拉远)"
+    r"(?:人群|路人|行人|身影|黑影|车辆|车流|车影|背影|角色|前景|后景|背景|门外|窗外|光影|雨幕|烟雾|船头|车头|列车|电梯门|铁门)[^，。；\n]{0,12}(?:横移|推近|推进|拉远)"
 )
+_MIRROR_MEDIA_RE = re.compile(
+    r"镜面|镜中|后视镜|倒影|反光镜|落地镜|梳妆镜|镜子|玻璃反光|橱窗反光|车窗反光|玻璃映出|橱窗映出|车窗映出|水面映出|倒映"
+)
+_RULE_B_MIRROR_RE = re.compile(r"(?<!禁写)(?<!禁用)(?<!严禁)(?<!不要)(?<!不可)(?<!勿写)(?<!非)左右镜像")
 _FULLBODY_SAFE_RE = re.compile(
     r"全身(?:湿透|发抖|颤抖|紧绷|僵硬|失力|发冷|淋湿|泥泞|血迹|焦黑|剧震|一震|发凉|起鸡皮)"
     r"|(?:不含|不拍|不带|不收|未拍|无)[^，。；）]{0,6}全身|全身[^，。；）]{0,8}(?:留在画外|出画|不入画|未入画|虚影|倒影)"
 )
 
 SCHEMA_KEYS = {
-    "plan": set("title model ratio seconds scenes assets voices beats units medium fps no_music dialogue_rule speech_norm span post_nodes min_seconds max_seconds max_total_refs max_slots max_total_slots max_chars ref_syntax micro_acting_mode require_style integer_unit_seconds pairs strict_style profile_required frontmatter notes object_only proposal_only pace".split()),
-    "profile": set("model ratio version sapi strict_style medium fps no_music speech_norm min_seconds max_seconds max_total_refs max_slots max_total_slots max_chars ref_syntax micro_acting_mode require_style integer_unit_seconds pairs object_only proposal_only pace project name notes description updated".split()),
+    "plan": set(
+        "title model ratio seconds scenes assets voices beats units medium fps no_music dialogue_rule "
+        "speech_norm span post_nodes min_seconds max_seconds max_total_refs max_slots max_total_slots "
+        "max_chars ref_syntax micro_acting_mode require_style integer_unit_seconds pairs strict_style "
+        "profile_required frontmatter notes object_only proposal_only pace montage_order".split()
+    ),
+    "profile": set(
+        "model ratio version sapi strict_style medium fps no_music speech_norm min_seconds max_seconds "
+        "max_total_refs max_slots max_total_slots max_chars ref_syntax micro_acting_mode require_style "
+        "integer_unit_seconds pairs object_only proposal_only pace project name notes description updated".split()
+    ),
     "scene": set("where conflict turn look asset opening mood sensory_contrast".split()),
-    "asset": set("kind lock unit_locks file role for voice_desc details conflicts text_only_reason".split()),
+    "asset": set("kind lock unit_locks file role for voice_desc details conflicts text_only_reason prompt".split()),
     "beat": set("id scene quote speaker line".split()),
     "post_node": set("shot unit type spec handoff".split()),
-    "unit": set("id scene seconds layout shots style plot_overview blocking_svg object_only transition carry reset_scene one_shot extra_scenes 技术与物理 音频".split()),
+    "unit": set(
+        "id scene seconds layout shots style plot_overview plan_b blocking_svg object_only "
+        "transition carry reset_scene one_shot extra_scenes 技术与物理 音频".split()
+    ),
     "blocking_svg": {"file", "caption"},
-    "shot": set("owns continues seconds size angle lens composition center heights move focus reason purpose light cut cut_on visible offscreen detail axis screen screen_end moved looks bridge in out steps faces acting read_point no_face_reason intentional_repeat projection".split()),
+    "shot": set(
+        "owns continues j_cut visual_insert seconds size angle lens composition center heights move "
+        "focus reason purpose light cut cut_on plan_b visible offscreen detail axis screen screen_end "
+        "moved looks bridge in out steps faces acting read_point no_face_reason intentional_repeat projection".split()
+    ),
     "projection": set("gate_mm points sensor_w_mm sensor_h_mm gate_axis".split()),
     "step": set("action from until sfx speech delivery changes pace".split()),
     "acting": {"cue", "response"},
@@ -167,7 +196,9 @@ def _unit_extra_assets(plan, unit):
 
 
 def _unit_unbound_assets(plan, unit, scene):
-    needed = {scene["asset"]} | _unit_extra_assets(plan, unit) | {nm for s in unit["shots"] for nm in s["visible"]}
+    needed = {scene["asset"]} | _unit_extra_assets(plan, unit) | {
+        nm for s in unit["shots"] for nm in (s["visible"] if isinstance(s.get("visible"), list) else ())
+    }
     return [(k, v) for k, v in plan["assets"].items() if v["kind"] == "image" and not v.get("file") and k in needed]
 
 
@@ -203,7 +234,7 @@ class Review:
         if allow_newlines:
             fixed = "\n".join(ln.strip() for ln in value.strip().splitlines() if ln.strip())
         else:
-            fixed = re.sub(r"([^。！？\n]+[。！？])(?:\1)+", r"\1", value.strip())
+            fixed = re.sub(r"([^。！？\n]{3,}[。！？])(?:\1)+", r"\1", value.strip())
             if fixed != value:
                 self.repairs.append(self.label + " 去首尾空格或相邻重复句 " + value[:24])
         if not fixed or PLACEHOLDER.search(fixed) or (not allow_newlines and "\n" in fixed):
@@ -256,13 +287,20 @@ def source_check(plan, source, review, speech_norm=()):
         if source.count(left) != 1 or source.count(right) != 1 or source.index(left) >= source.index(right):
             raise ValueError("起止锚点需唯一、有序，结束锚点不含在样段内")
         source = source[source.index(left):source.index(right)]
-    beats, cursor = {}, 0
-    for item in plan["beats"]:
+    montage = bool(plan.get("montage_order"))
+    beats, cursor, quote_uses = {}, 0, collections.Counter()
+    for idx_b, item in enumerate(plan["beats"], 1):
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not isinstance(item.get("quote"), str):
+            review.flag("剧本", f"beats[{idx_b}] 须包含字符串 id 与 quote")
+            continue
         key, quote = item["id"], item["quote"]
-        at = source.find(quote, cursor)
-        if not quote.strip() or key in beats or at < 0:
+        at = source.find(quote, 0 if montage else cursor)
+        quote_uses[quote] += 1
+        dup_quote = montage and bool(quote.strip()) and quote_uses[quote] > source.count(quote)
+        if not quote.strip() or key in beats or at < 0 or dup_quote:
             review.flag("剧本", f"{key} 原文缺失、重复编号或先后错位")
-        cursor = max(cursor, at + len(quote))
+        if not montage and quote.strip() and at >= 0:
+            cursor = max(cursor, at + len(quote))
         if "line" in item:
             line_ok = bool(item["line"]) and (
                 item["line"] in quote or apply_speech_norm(item["line"], speech_norm) in apply_speech_norm(quote, speech_norm)
@@ -271,7 +309,10 @@ def source_check(plan, source, review, speech_norm=()):
                 review.flag("剧本", f"{key} 台词或说话人缺依据")
         beats[key] = item
     if locked := SPOKEN.findall(source):
-        if [apply_speech_norm(x, speech_norm) for x in locked] != [apply_speech_norm(b["line"], speech_norm) for b in beats.values() if "line" in b]:
+        locked_norm = [apply_speech_norm(x, speech_norm) for x in locked]
+        beat_norm = [apply_speech_norm(b["line"], speech_norm) for b in beats.values() if "line" in b]
+        mismatch = collections.Counter(locked_norm) != collections.Counter(beat_norm) if montage else locked_norm != beat_norm
+        if mismatch:
             review.flag("剧本", "所选剧本的锁字行与节拍未逐句闭合")
     return beats
 
@@ -307,61 +348,138 @@ def style_tail(template, unit, duration, ratio, review=None, *, require_footer=T
     return re.sub(r"\n?<时长>秒。\d+(?:\.\d+)?:\d+(?:\.\d+)?。$", "", block).strip().replace("<时长>", sec(duration))
 
 
+def _split_move_phases(mv):
+    out = []
+    for seg in _MOVE_PHASE_RE.split(mv):
+        if re.match(r"^\s*(?:起幅|开场|初始)", seg) and re.search(r"[，。；]\s*(?!同时|伴随)", seg):
+            out.extend(re.split(r"[，。；]\s*(?!同时|伴随)", seg, maxsplit=1))
+        else:
+            out.append(seg)
+    return out
+
+
+def _pair_nums(val):
+    if isinstance(val, (list, tuple)) and len(val) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in val):
+        return float(val[0]), float(val[1])
+    return None
+
+
 def camera_check(s, review, ratio, medium="photoreal"):
     focal_m = FOCAL_MM_RE.search(s["lens"])
     aper_m = re.search(r"(?<![A-Za-z0-9])([FT])/?(\d+(?:\.\d+)?)(?![A-Za-z0-9])", s["lens"], re.I)
-    focal_val = float(re.split(r"[-–—~]", focal_m.group(1))[0]) if focal_m else 0.0
+    focal_vals = [float(v) for v in re.split(r"[-–—~]", focal_m.group(1))] if focal_m else []
+    focal_val = focal_vals[0] if focal_vals else 0.0
     aper_val = float(aper_m.group(2)) if aper_m else 0.0
-    x, y = s["center"]
-    low, high = s["heights"]
+    need_916_geom = ratio == "9:16" and medium not in NON_OPTICAL_MEDIUMS
+    geom = {}
+    for fk, lbl, spec_s in (("center", "视觉中心 center", "[x, y]"), ("heights", "必读高差 heights", "[low, high]")):
+        if s.get(fk) is None:
+            if need_916_geom:
+                review.flag("构图", f"9:16 光学镜须标明{lbl}={spec_s}")
+        elif (pair := _pair_nums(s[fk])) is None:
+            review.flag("构图", f"{lbl} 须为二元数字数组 {spec_s}（收到 {s.get(fk)!r}）")
+        else:
+            geom[fk] = pair
+    has_center, has_heights = "center" in geom, "heights" in geom
+    x, y = geom.get("center", (None, None))
+    low, high = geom.get("heights", (None, None))
     is_tilt = bool(VERTICAL_TILT_RE.search(s["move"]))
-    mv = re.sub(r"(?:禁|不[作做]?|无|零|未[作做]?)(?:推近|推进|拉远|跟拍|横移|摇摄|移动|运动|抖动|晃动|固定机位|锁定机位)", "", s["move"])
+    mv = re.sub(r"(?:禁|不[作做]?|无|零|未[作做]?)(?:推近|推进|拉远|跟拍|横移|摇摄|环绕|甩镜|升降|拉升|垂降|移动|运动|抖动|晃动|固定机位|锁定机位)", "", s["move"])
     mv = re.sub(
         r"(?i:(?:crash|snap)\s*zoom)(?:\s*(?:急|缓|快|慢)?(?:推近|推进|拉远))?"
         r"|(?:急|急速|缓|快|慢|镜内|光学){0,3}(?:变焦(?:瞬间|骤然)?(?:急|缓|快|慢)?(?:推近|推进|拉远)|(?:推近|推进|拉远)变焦)",
         "光学变焦", mv,
     )
     for cond, cat, msg, cost in (
-        (medium not in NON_OPTICAL_MEDIUMS and (not focal_m or not aper_m or focal_val <= 0 or aper_val <= 0),
+        (medium not in NON_OPTICAL_MEDIUMS and (not focal_m or not aper_m or any(fv <= 0 for fv in focal_vals) or aper_val <= 0),
          "构图", f"标明设计焦距及光圈（收到 {s['lens']!r}，示例：50mm标准定焦，F2.0浅景深）", None),
         (s["purpose"] == s["reason"], "导演", "明确观众新读到的信息与选择机位的理由", 8),
         (not re.search("左|右|中|上|下|央|边|顶|底|沿|近|远|前|后|满|居|层|侧|框|占|三分|对称|对角|黄金|留白|画内画|纵深", s["composition"]),
          "构图", "主体未见明确画幅落点或构图关系，复核构图指向是否清晰", 0),
+        (bool(_RULE_B_MIRROR_RE.search(s["angle"] + s["composition"])),
+         "连续", "规则 B 反向回拍严禁写「左右镜像」，请改写为沿纵轴反向回拍画面左右旋转对调", None),
         (s["size"] not in BASE_SIZES, "构图", f"未知景别 {s['size']!r}（合法值：大远景/远景/全景/中全景/中景/中近景/近景/特写/大特写/微距）", None),
-        (not (0 <= x <= 100 and 0 <= y <= 100), "构图", f"视觉中心出框 center={s['center']}（须在 0–100 内）", None),
-        (0 <= x <= 100 and 0 <= y <= 100 and ratio == "9:16" and (y < 9 or y > 83), "构图", "落点接近上下边缘，复核平台字幕/UI遮挡", 0),
-        (0 <= x <= 100 and 9 <= y <= 83 and ratio == "9:16" and (x < 10 or x > 90), "构图", "左右偏心边缘构图，确认非裁切失误且有明确构图动机", 0),
-        (high < low, "构图", "必读细节高差上下界倒置", None),
-        (high >= low and ratio == "9:16" and high - low > 1 and s["size"] in ("近景", "特写", "大特写", "微距"),
+        (has_center and not (0 <= x <= 100 and 0 <= y <= 100), "构图", f"视觉中心出框 center={s.get('center')}（须在 0–100 内）", None),
+        (has_center and 0 <= x <= 100 and 0 <= y <= 100 and ratio == "9:16" and (y < 9 or y > 83), "构图", "落点接近上下边缘，复核平台字幕/UI遮挡", 0),
+        (has_center and 0 <= x <= 100 and 9 <= y <= 83 and ratio == "9:16" and (x < 10 or x > 90), "构图", "左右偏心边缘构图，确认非裁切失误且有明确构图动机", 0),
+        (has_heights and high < low, "构图", "必读细节高差上下界倒置", None),
+        (has_heights and high >= low and high - low > 1 and s["size"] in ("近景", "特写", "大特写", "微距"),
          "构图", "紧景别含垂直大幅扫摇，确认运镜速度与起止落点清晰可读" if is_tilt else "必读细节高差与紧景别不相容，按视线拆镜或重选机位", 0 if is_tilt else None),
-        (ratio == "9:16" and bool(collapse(s["size"] + s["composition"])),
+        (bool(collapse(s["size"] + s["composition"])),
          "构图", "动态垂摇跨越脸与地面，确认起止幅分时可读" if is_tilt else "脸和地面冲突", 0 if is_tilt else None),
-        (any(re.search("固定机位|锁定机位", seg) and re.search("推近|推进|拉远|跟拍|横移|摇摄", _SUBJECT_INFRAME_MOVE_RE.sub("", seg)) for seg in _MOVE_PHASE_RE.split(mv)),
+        (any(re.search("固定机位|锁定机位", seg) and re.search("推近|推进|拉远|跟拍|横移|摇摄|环绕|甩镜|升降|拉升|垂降", _SUBJECT_INFRAME_MOVE_RE.sub("", seg)) for seg in _split_move_phases(mv)),
          "导演", "机位固定和机械运动冲突", None),
         (s["size"] in ("微距", "特写", "大特写") and "全身" in _FULLBODY_SAFE_RE.sub("", s["composition"]), "构图", "全身和特写互斥", None),
     ):
         if cond:
             review.flag(cat, msg, cost)
-    if "projection" in s and focal_val > 0:
-        p, (w, h) = s["projection"], map(float, ratio.split(":"))
+    if "projection" in s and focal_vals and all(fv > 0 for fv in focal_vals):
+        p = s["projection"]
+        if not isinstance(p, dict):
+            review.flag("构图", "projection 须为对象")
+            return None
+        w, h = map(float, ratio.split(":"))
         _check_keys(p, "projection", "projection", review)
-        if p.get("sensor_w_mm") is not None and p.get("sensor_h_mm") is not None:
-            half_x, half_y = float(p["sensor_w_mm"]) / (2 * focal_val), float(p["sensor_h_mm"]) / (2 * focal_val)
-        else:
-            gate = float(p.get("gate_mm", 0))
+        if (p.get("sensor_w_mm") is None) != (p.get("sensor_h_mm") is None):
+            review.flag("构图", "sensor_w_mm 与 sensor_h_mm 须成对填写")
+            return None
+        pts = p.get("points")
+        if not isinstance(pts, list) or not pts or not all(
+            isinstance(pt, (list, tuple)) and len(pt) == 3 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in pt)
+            for pt in pts
+        ):
+            review.flag("构图", "投影缺有效边界点（points 每项须为 [px, py, d] 三元数字）")
+            return None
+
+        def _half_fov(fv):
+            try:
+                if p.get("sensor_w_mm") is not None and p.get("sensor_h_mm") is not None:
+                    return float(p["sensor_w_mm"]) / (2 * fv), float(p["sensor_h_mm"]) / (2 * fv)
+                gate = float(p.get("gate_mm", 0))
+            except (ValueError, TypeError):
+                return 0.0, 0.0
             if (w >= h and p.get("gate_axis") != "height") or p.get("gate_axis") == "width":
-                half_x, half_y = gate / (2 * focal_val), (gate / (2 * focal_val)) * h / w
-            else:
-                half_y, half_x = gate / (2 * focal_val), (gate / (2 * focal_val)) * w / h
-        if not p.get("points") or half_x <= 0 or half_y <= 0:
-            review.flag("构图", "投影缺有效画门或边界点")
-        elif any(d <= 0 or abs(px) > d * half_x or abs(py) > d * half_y for px, py, d in p.get("points", ())):
-            review.flag("构图", "关键边界点超出视锥，复核距离与焦距")
-        return round(math.degrees(2 * math.atan(half_x)), 2)
+                return gate / (2 * fv), (gate / (2 * fv)) * h / w
+            return (gate / (2 * fv)) * w / h, gate / (2 * fv)
+
+        wide_hx = _half_fov(min(focal_vals))[0]
+        for fv in dict.fromkeys(focal_vals):
+            hx, hy = _half_fov(fv)
+            if hx <= 0 or hy <= 0:
+                review.flag("构图", "投影缺有效画门或边界点")
+                return None
+            if any(d <= 0 or abs(px) > d * hx or abs(py) > d * hy for px, py, d in pts):
+                review.flag("构图", f"关键边界点超出视锥（{sec(fv)}mm 端），复核距离与焦距")
+                break
+        return round(math.degrees(2 * math.atan(wide_hx)), 2) if wide_hx > 0 else None
+
+
+_MIRROR_STRICT_P = r"(?:镜面|镜中|后视镜|反光镜|落地镜|梳妆镜|镜子)"
+_MIRROR_SURF_P = rf"(?:{_MIRROR_STRICT_P}|玻璃反光|橱窗反光|车窗反光|倒影|倒映)"
+_MIRROR_LOOK_P = r"(?:对着|面向|朝向|面朝|望向|看向|盯向|注视|透过)"
+
+
+def _is_mirror_look(comp, who, target):
+    if not comp or not _MIRROR_MEDIA_RE.search(comp):
+        return False
+    t_esc, w_esc = re.escape(target), re.escape(who)
+    return any(re.search(pat, comp) for pat in (
+        rf"{_MIRROR_STRICT_P}(?:内|里|中|上)?(?:反光|倒影|映出|倒映)?[^，。；\n]{{0,14}}{t_esc}",
+        rf"(?:玻璃|橱窗|车窗|水面)(?:内|里|中|上)?(?:反光|倒影|映出|倒映)[^，。；\n]{{0,14}}{t_esc}",
+        rf"{t_esc}[^，。；\n]{{0,10}}(?:倒影|反光|映在|映出|倒映|镜中)",
+        rf"{w_esc}[^，。；\n]{{0,10}}{_MIRROR_LOOK_P}[^，。；\n]{{0,12}}{_MIRROR_SURF_P}",
+        rf"{_MIRROR_LOOK_P}[^，。；\n]{{0,10}}{_MIRROR_SURF_P}[^，。；\n]{{0,12}}{w_esc}",
+    ))
 
 
 def continuity(s, state, sides, axis, review, last_h_looks=None):
     last_h_looks = {} if last_h_looks is None else last_h_looks
+    if not isinstance(s.get("in"), dict) or not isinstance(s.get("out"), dict) or not isinstance(s.get("screen"), dict):
+        review.flag("连续", "in、out 与 screen 须为字典对象")
+        return
+    if "screen_end" in s and s["screen_end"] is not None and not isinstance(s["screen_end"], dict):
+        review.flag("连续", "screen_end 须为字典对象")
+        return
     if not s["in"] and (s["visible"] or s["out"]):
         review.flag("连续", "人物或物件缺状态记录")
     if s["in"] != state:
@@ -375,7 +493,10 @@ def continuity(s, state, sides, axis, review, last_h_looks=None):
     for key, value in s["out"].items():
         if not value:
             review.flag("连续", "空终态 " + key)
-        elif value != state.get(key) and not any(key in step.get("changes", []) for step in s["steps"]):
+        elif value != state.get(key) and not any(
+            isinstance(step, dict) and isinstance(step.get("changes", []), list) and key in step.get("changes", [])
+            for step in (s["steps"] if isinstance(s.get("steps"), list) else ())
+        ):
             review.flag("连续", "状态改变缺动作证据 " + key)
     if s.get("bridge"):
         review.clean(s["bridge"])
@@ -390,6 +511,17 @@ def continuity(s, state, sides, axis, review, last_h_looks=None):
         del last_h_looks[k]
     prev_sides, short_sided = dict(sides), set()
 
+    raw_looks = s.get("looks") or []
+    valid_looks = []
+    if not isinstance(raw_looks, list):
+        review.flag("连续", "looks 须为三元组数组")
+    else:
+        for item in raw_looks:
+            if isinstance(item, (list, tuple)) and len(item) == 3 and all(isinstance(x, str) for x in item):
+                valid_looks.append(tuple(item))
+            else:
+                review.flag("连续", f"looks 每项须为 [主体, 目标, 方向] 三元字符串（收到 {item!r}）")
+
     def _h_dir(sm, who, target):
         ws, ts = sm.get(who), sm.get(target)
         if not ws or not ts or ws == ts:
@@ -400,11 +532,13 @@ def continuity(s, state, sides, axis, review, last_h_looks=None):
         if side not in ("左", "右", "中") or name not in s["visible"]:
             review.flag("连续", "屏位未对应可见主体 " + name)
         if name in prev_sides and side != prev_sides[name] and name not in moved:
-            if side in ("左", "右") and len(s["screen"]) == 1 and same_axis and name in s["visible"]:
-                h_looks = [(t, d) for w, t, d in s.get("looks", []) if w == name and d in ("左", "右")]
+            if side in ("左", "右") and len(set(s["screen"].values())) == 1 and same_axis and name in s["visible"]:
+                h_looks = [(t, d) for w, t, d in valid_looks if w == name and d in ("左", "右")]
                 prev_dirs = [last_h_looks.get((name, t)) or _h_dir(prev_sides, name, t) for t, _ in h_looks]
-                if h_looks and all(d == side for _, d in h_looks) and any(prev_dirs) and all(pd in (None, d) for (_, d), pd in zip(h_looks, prev_dirs)):
-                    review.flag("连续", f"同轴单人短边构图（{name} 居{side}望{side}，视线方向未反，保留原轴线锚点）", 0)
+                if (h_looks and all(d == side for _, d in h_looks) and all(t not in s["screen"] for t, _ in h_looks)
+                        and any(prev_dirs) and all(pd in (None, d) for (_, d), pd in zip(h_looks, prev_dirs))):
+                    lbl = "同轴单人短边构图" if len(s["screen"]) == 1 else "同轴同侧多人短边构图"
+                    review.flag("连续", f"{lbl}（{name} 居{side}望{side}，视线方向未反，保留原轴线锚点）", 0)
                     short_sided.add(name)
                     continue
             if {prev_sides[name], side} == {"左", "右"}:
@@ -412,12 +546,12 @@ def continuity(s, state, sides, axis, review, last_h_looks=None):
             else:
                 review.flag("连续", f"屏位由「{prev_sides[name]}」移至「{side}」（单人居中或子集重构图请确认轴线顺畅，实际走位请补 moved） " + name, 0)
         sides[name] = side
-    end_sides = {**sides, **{n: es for n, es in s.get("screen_end", {}).items() if es in ("左", "右", "中") and n in s["visible"]}}
-    has_mirror = bool(re.search(r"镜面|镜中|后视镜|倒影|反光镜|落地镜|梳妆镜|镜子", s.get("composition", "")))
-    for who, target, direction in s.get("looks", []):
+    end_sides = {**sides, **{n: es for n, es in (s.get("screen_end") or {}).items() if es in ("左", "右", "中") and n in s["visible"]}}
+    comp_txt = s.get("composition", "")
+    for who, target, direction in valid_looks:
         if who not in s["visible"] or who not in sides or direction not in VALID_LOOK_DIRS:
             review.flag("连续", "视线主体或方向缺定位")
-        elif direction in ("左", "右") and not has_mirror:
+        elif direction in ("左", "右") and not _is_mirror_look(comp_txt, who, target):
             if who in short_sided:
                 last_h_looks[(who, target)] = direction
                 continue
@@ -429,7 +563,7 @@ def continuity(s, state, sides, axis, review, last_h_looks=None):
             else:
                 last_h_looks[(who, target)] = direction
     changed_end = set()
-    for name, end_side in s.get("screen_end", {}).items():
+    for name, end_side in (s.get("screen_end") or {}).items():
         if end_side not in ("左", "右", "中") or name not in s["visible"]:
             review.flag("连续", "终位屏位无效或未对应可见主体 " + name)
         else:
@@ -450,11 +584,19 @@ def _embed_speech(action, has_slot, off, speaker, voice, delivery, payload, othe
         cur = re.split(r"[。；;！!？?\n]", pre_r)[-1].strip()
         return cur.startswith(speaker) and not any(other in cur for other in other_people)
 
+    def _compact_sep(base_pre):
+        if v_compact or not delivery or not base_pre:
+            return ""
+        if base_pre.endswith((speaker, "她", "他", "，", ",", "、", "；", ";", "：", ":", "（", "(")) or re.search(r"边[^，。；\n]{1,10}边$", base_pre):
+            return ""
+        return "，"
+
     if not has_slot:
         pre_r = action.rstrip("。")
         if pre_r.endswith(("：", ":")):
             if not off and (_single_subj(pre_r) or speaker in pre_r[-26:]):
-                return (pre_r[:-1] + compact_head + "：" + payload) if compact_head else (pre_r + payload)
+                base_pre = pre_r[:-1]
+                return (base_pre + _compact_sep(base_pre) + compact_head + "：" + payload) if compact_head else (pre_r + payload)
             return pre_r[:-1] + "，" + speech_clause
         return pre_r + ("" if pre_r.endswith(("，", "；")) else "，") + speech_clause
 
@@ -468,9 +610,11 @@ def _embed_speech(action, has_slot, off, speaker, voice, delivery, payload, othe
     )
     if not off and pre_r and has_subj and is_compact_end:
         if pre_r.endswith(("：", ":")):
-            pre, slot_text = (pre_r[:-1] + compact_head + "：") if compact_head else pre_r, payload
+            base_pre = pre_r[:-1]
+            pre, slot_text = (base_pre + _compact_sep(base_pre) + compact_head + "：") if compact_head else pre_r, payload
         else:
-            pre, slot_text = (pre_core if pre_r.endswith(("，", ",")) else pre), f"{compact_head}：" + payload
+            base_pre = pre_core if pre_r.endswith(("，", ",")) else pre
+            pre, slot_text = base_pre, f"{_compact_sep(base_pre.rstrip())}{compact_head}：" + payload
     else:
         if pre_r.endswith(("：", ":")):
             pre = pre_r[:-1] + "，"
@@ -491,9 +635,19 @@ def build_steps(s, start, end, beats, voices, speech, review, neutral, *,
     previous, lines, prev_sig = start, [], None
     audio_map, header_voices = audio_index_by_speaker or {}, voice_in_header or set()
     seen_off = spoken_offscreen if spoken_offscreen is not None else set()
+    if not isinstance(s.get("steps"), list):
+        review.flag("动作", "steps 须为数组")
+        return ""
     for index, step in enumerate(s["steps"], 1):
-        stop = start + dec(step["until"])
-        step_start = start + dec(step["from"]) if "from" in step else previous
+        if not isinstance(step, dict) or "until" not in step or "action" not in step:
+            review.flag("动作", f"第{index}步须为包含 until 与 action 的对象")
+            continue
+        try:
+            stop = start + dec(step["until"])
+            step_start = start + dec(step["from"]) if "from" in step else previous
+        except (ValueError, ArithmeticError, TypeError):
+            review.flag("动作", f"第{index}步 from/until 时间值无效")
+            continue
         is_overlap = "speech" in step and step_start < previous
         if step_start < start or stop <= step_start or stop > end or (stop <= previous and not is_overlap):
             review.flag("动作", f"第{index}步动作顺序或落点越界")
@@ -511,52 +665,66 @@ def build_steps(s, start, end, beats, voices, speech, review, neutral, *,
             review.flag("剧本", "{speech} 占位符仅可用于发声步且每步限一次")
         if any(c in (action.replace("{speech}", "") if has_slot else action) for c in "{}"):
             review.flag("剧本", "台词仅从 speech 引入")
-        if not set(step.get("changes", [])).issubset(s["out"]):
+        raw_changes = step.get("changes", [])
+        if not isinstance(raw_changes, list):
+            review.flag("动作", f"第{index}步 changes 须为状态键数组")
+        elif isinstance(s.get("out"), dict) and not set(raw_changes).issubset(s["out"]):
             review.flag("动作", "引用未知状态")
         if "speech" in step:
-            key, part = step["speech"]
-            if part is None:
-                part = apply_speech_norm(beats[key]["line"], speech_norm)
-                review.repairs.append(review.label + " 从定稿补齐整句 " + key)
-            speaker = beats[key]["speaker"]
-            if key not in s["owns"] + s.get("continues", []):
-                review.flag("剧本", "发声未绑定对应节拍 " + key)
-            if speaker not in s["visible"] and speaker not in s.get("offscreen", []):
-                review.flag("剧本", "说话人不在场且未标画外来源")
-            if not voices.get(speaker):
-                review.flag("视频", "未定义音色或参考 " + speaker)
-            off = ("嘴部被遮挡的" if speaker in s["visible"] else "画外") if speaker in s.get("offscreen", []) else ""
-            raw_v = voices.get(speaker, "").strip().rstrip("，,。；;")
-            wrapped_v = raw_v if (not raw_v or (raw_v.startswith(("（", "(")) and raw_v.endswith(("）", ")")))) else f"（{raw_v}）"
-            if neutral:
-                if speaker in audio_map:
-                    voice = f"（参考音频{audio_map[speaker]}）" if ref_syntax == "index" else "（参考音色）"
-                elif speaker in header_voices or speaker in seen_off or not raw_v:
-                    voice = ""
+            sp_raw = step["speech"]
+            if not (isinstance(sp_raw, (list, tuple)) and len(sp_raw) == 2 and isinstance(sp_raw[0], str) and sp_raw[0] in beats):
+                review.flag("剧本", f"第{index}步 speech 须为 [节拍ID, 台词] 且引用已定义节拍")
+            elif "line" not in beats[sp_raw[0]] or not beats[sp_raw[0]].get("speaker"):
+                review.flag("剧本", f"第{index}步引用的节拍 {sp_raw[0]} 无对白或说话人")
+            else:
+                key, part = sp_raw
+                if part is None:
+                    part = apply_speech_norm(beats[key]["line"], speech_norm)
+                    review.repairs.append(review.label + " 从定稿补齐整句 " + key)
+                elif not isinstance(part, str):
+                    review.flag("剧本", f"第{index}步 speech 台词须为字符串或 null")
+                    part = ""
+                speaker = beats[key]["speaker"]
+                if key not in (s.get("owns") or []) + (s.get("continues") or []) + (s.get("j_cut") or []):
+                    review.flag("剧本", "发声未绑定对应节拍 " + key)
+                if speaker not in s["visible"] and speaker not in s.get("offscreen", []):
+                    review.flag("剧本", "说话人不在场且未标画外来源")
+                if not voices.get(speaker):
+                    review.flag("视频", "未定义音色或参考 " + speaker)
+                off = ("嘴部被遮挡的" if speaker in s["visible"] else "画外") if speaker in s.get("offscreen", []) else ""
+                raw_v = voices.get(speaker, "").strip().rstrip("，,。；;")
+                wrapped_v = raw_v if (not raw_v or (raw_v.startswith(("（", "(")) and raw_v.endswith(("）", ")")))) else f"（{raw_v}）"
+                if neutral:
+                    if speaker in audio_map:
+                        voice = f"（参考音频{audio_map[speaker]}）" if ref_syntax == "index" else "（参考音色）"
+                    elif speaker in header_voices or speaker in seen_off or not raw_v:
+                        voice = ""
+                    else:
+                        voice = wrapped_v
+                        seen_off.add(speaker)
                 else:
                     voice = wrapped_v
-                    seen_off.add(speaker)
-            else:
-                voice = wrapped_v
-            delivery = review.clean(step["delivery"]) if step.get("delivery") else ""
-            payload = f"“{part}”" if neutral else "{" + part + "}"
-            others = {nm for nm in (set(voices) | set(s.get("faces") or ())) if nm and nm != speaker}
-            action = _embed_speech(action, has_slot, off, speaker, voice, delivery, payload, others)
-            step_pace = step.get("pace", default_pace)
-            if step_pace not in ("normal", "fast"):
-                review.flag("视频", f"第{index}步无效语速档位 pace={step_pace!r}（仅支持 normal 或 fast）")
-                step_pace = "normal"
-            speech.append((key, part, stop - step_start, review.label, step_pace))
-            if unit_spoken_parts is not None:
-                unit_spoken_parts.append(part)
+                delivery = review.clean(step["delivery"]) if step.get("delivery") else ""
+                payload = f"“{part}”" if neutral else "{" + part + "}"
+                others = {nm for nm in (set(voices) | set(s.get("faces") or ())) if nm and nm != speaker}
+                action = _embed_speech(action, has_slot, off, speaker, voice, delivery, payload, others)
+                step_pace = step.get("pace", default_pace)
+                if step_pace not in ("normal", "fast"):
+                    review.flag("视频", f"第{index}步无效语速档位 pace={step_pace!r}（仅支持 normal 或 fast）")
+                    step_pace = "normal"
+                speech.append((key, part, stop - step_start, review.label, step_pace))
+                if unit_spoken_parts is not None:
+                    unit_spoken_parts.append(part)
         if step.get("sfx"):
             sound = review.clean(step["sfx"])
             action += f"（音效：{sound}）" if neutral else f" <{sound}>"
         if not action.endswith(("。", "？", "！", "}", "”", ">", "）")):
             action += "。"
         lines.append(f"{chr(0x245f + index) if index <= 20 else f'{index}. '}{sec(step_start)}至{sec(stop)}秒{action}")
-        cur_sig = (step["action"].strip(), step["speech"][0] if "speech" in step else None,
-                   step.get("sfx", "").strip(), tuple(sorted(step.get("changes", []))))
+        sp_sig = step["speech"][0] if (isinstance(step.get("speech"), (list, tuple)) and step["speech"]) else None
+        sfx_sig = step["sfx"].strip() if isinstance(step.get("sfx"), str) else ""
+        chg_sig = tuple(sorted(str(x) for x in raw_changes)) if isinstance(raw_changes, list) else ()
+        cur_sig = (step["action"].strip(), sp_sig, sfx_sig, chg_sig)
         if prev_sig is not None and cur_sig == prev_sig:
             review.flag("动作", "相邻动作步完全重复且无新台词/音效/状态变化，复核是否有新结果", 0)
         prev_sig, previous = cur_sig, max(previous, stop)
@@ -587,12 +755,18 @@ def _clean_voice_desc(asset, voices, name):
 
 def collect_refs(plan, unit, review, *, neutral=False, ref_syntax="index", pairs=()):
     uid, assets = unit["id"], plan["assets"]
-    visible = {nm for sh in unit["shots"] for nm in sh["visible"]}
-    beats_spk = {b["id"]: b.get("speaker") for b in plan["beats"]}
-    speaking = {beats_spk[st["speech"][0]] for sh in unit["shots"] for st in sh["steps"] if "speech" in st}
+    visible = {nm for sh in unit["shots"] for nm in (sh["visible"] if isinstance(sh.get("visible"), list) else ())}
+    beats_spk = {b["id"]: b.get("speaker") for b in plan["beats"] if isinstance(b, dict) and isinstance(b.get("id"), str)}
+    speaking = {
+        beats_spk[st["speech"][0]]
+        for sh in unit["shots"]
+        for st in (sh["steps"] if isinstance(sh.get("steps"), list) else ())
+        if isinstance(st, dict) and isinstance(st.get("speech"), (list, tuple)) and len(st["speech"]) == 2 and st["speech"][0] in beats_spk
+    }
     needed = visible | {plan["scenes"][unit["scene"]]["asset"]} | _unit_extra_assets(plan, unit)
-    if unknown := needed - assets.keys():
-        raise ValueError("未建档 " + str(unknown))
+    if unknown := sorted(needed - assets.keys()):
+        review.flag("连续", "引用未建档资产 " + "、".join(unknown))
+        needed = needed & assets.keys()
 
     active_by_kind = {"image": [], "video": [], "audio": []}
     for name, asset in assets.items():
@@ -679,19 +853,39 @@ def _is_focus_predicate(f):
     return False
 
 
-def performance(s, voices, beats, review, *, micro_acting_mode="separate"):
+_COMBAT_MOTION_RE = re.compile(r"扑|滚|摔|格挡|闪避|劈|踢|拳|搏斗|缠斗|撞|挣脱|翻滚|急奔|狂奔|跃|挥刀|拔枪")
+
+
+def performance(s, voices, beats, review, *, micro_acting_mode="separate", medium="photoreal", pace="normal"):
     """Validate acting at the scale the camera actually sees, including silent listeners, silhouettes & intentional stillness."""
     visible = set(s["visible"])
-    onscreen_talking = {beats[st["speech"][0]]["speaker"] for st in s["steps"] if "speech" in st} - set(s.get("offscreen", []))
+    dict_steps = [st for st in (s["steps"] if isinstance(s.get("steps"), list) else ()) if isinstance(st, dict)]
+    steps_text = " ".join(st["action"].replace("{speech}", "").strip() for st in dict_steps if isinstance(st.get("action"), str)).strip()
+    detail_map = s["detail"] if isinstance(s.get("detail"), dict) else {}
+    speech_steps = [
+        st["speech"] for st in dict_steps
+        if isinstance(st.get("speech"), (list, tuple)) and len(st["speech"]) == 2 and st["speech"][0] in beats
+    ]
+    onscreen_talking = {beats[k]["speaker"] for k, _ in speech_steps if beats[k].get("speaker")} - set(s.get("offscreen", []))
     is_no_face = (
         bool(s.get("no_face_reason")) or s["size"] in ("大远景", "远景", "全景")
+        or (not onscreen_talking and s["size"] == "中全景")
         or bool(NO_FACE_FRAMING_RE.search(s["composition"] + s["angle"]))
         or (not onscreen_talking and dec(s["seconds"]) < Decimal("1.5"))
     )
     faces, acting = s.get("faces"), s.get("acting")
-    required = set() if (is_no_face and isinstance(faces, list) and not faces) else (onscreen_talking | {w for w, _, _ in s.get("looks", [])})
+    look_whos = {lk[0] for lk in (s.get("looks") or ()) if isinstance(lk, (list, tuple)) and len(lk) == 3 and isinstance(lk[0], str)}
+    is_combat_motion = bool(_COMBAT_MOTION_RE.search(steps_text))
+    combat_ms_exempt = (
+        not onscreen_talking and s["size"] == "中景"
+        and isinstance(faces, list) and not faces
+        and not is_no_face and is_combat_motion
+    )
+    required = set() if ((is_no_face or combat_ms_exempt) and isinstance(faces, list) and not faces) else (onscreen_talking | look_whos)
+    if combat_ms_exempt:
+        review.flag("导演", "无对白动作中景设 faces=[]，已按强动作豁免复核，建议补填 no_face_reason 明确无可读面孔理由", 0)
     if faces is None:
-        faces = sorted((visible.intersection(voices) - set(s.get("detail", {}))) | required)
+        faces = sorted((visible.intersection(voices) - set(detail_map)) | required)
     if not isinstance(faces, list) or not set(faces) <= visible or len(faces) != len(set(faces)):
         review.flag("导演", "可读面孔与可见主体不一致")
         return ""
@@ -702,28 +896,36 @@ def performance(s, voices, beats, review, *, micro_acting_mode="separate"):
             review.flag("导演", "无可读面孔，局部动作应写入动作栏")
         return ""
     if micro_acting_mode == "inline" and (acting is None or acting == {}):
-        steps_text = " ".join(st["action"].replace("{speech}", "").strip() for st in s["steps"]).strip()
         core = _core_acting_text(steps_text, faces)
         if len(core) < 4 or PURE_ABSTRACT_ACTING_RE.fullmatch(core) or EMPTY_STATIC_ACTING_RE.fullmatch(core):
             review.flag("导演", "inline 融演模式下动作栏缺在场角色可见表演行为 " + "、".join(faces))
         elif len(faces) > 1 and (missing := [nm for nm in faces if nm not in steps_text]):
             review.flag("导演", "inline 融演模式下动作栏未交代在场角色反应 " + "、".join(missing))
+        else:
+            shot_pace = "fast" if (pace == "fast" or any(st.get("pace") == "fast" for st in dict_steps)) else "normal"
+            if medium not in NON_OPTICAL_MEDIUMS and shot_pace != "fast":
+                if s["size"] in ("近景", "特写", "大特写") and onscreen_talking and dec(s["seconds"]) >= Decimal("3.0"):
+                    review.flag("导演", "长近景/特写画内对白省略独立 acting，复核 action 内是否已写清句中触发转折与可见生理细节", 0)
+                if len(faces) >= 2 and not (not onscreen_talking and is_combat_motion):
+                    review.flag("导演", "多人可读面孔镜省略独立 acting，复核 action 内每位在场角色均具主动可见反应而非仅作语法宾语", 0)
         return ""
     if not isinstance(acting, dict) or set(acting) != set(faces):
         review.flag("导演", "微表演须逐人覆盖可读面孔 " + "、".join(faces))
         return ""
     spoken_lines = []
-    for st in s["steps"]:
-        if "speech" in st:
-            key, part = st["speech"]
-            spoken = (part or beats[key]["line"]).strip()
-            toks = re.findall(r"[A-Za-z0-9']+|[\u4e00-\u9fff]", spoken)
-            if not (len(toks) <= 2 or (len(toks) <= 3 and spoken.endswith(("—", "——")))):
-                spoken_lines.append(spoken)
-    step_actions = {st["action"] for st in s["steps"]}
+    for key, part in speech_steps:
+        spoken = ((part if isinstance(part, str) else None) or beats[key].get("line") or "").strip()
+        toks = re.findall(r"[A-Za-z0-9']+|[\u4e00-\u9fff]", spoken)
+        if spoken and not (len(toks) <= 2 or (len(toks) <= 3 and spoken.endswith(("—", "——")))):
+            spoken_lines.append(spoken)
+    step_actions = {st["action"] for st in dict_steps if isinstance(st.get("action"), str)}
     entries = []
     for name in faces:
-        cue, resp = review.clean(acting[name]["cue"]), review.clean(acting[name]["response"])
+        act_obj = acting.get(name)
+        if not isinstance(act_obj, dict) or "cue" not in act_obj or "response" not in act_obj:
+            review.flag("导演", name + " 微表演须为包含 cue 与 response 的对象")
+            continue
+        cue, resp = review.clean(act_obj["cue"]), review.clean(act_obj["response"])
         if PURE_ABSTRACT_ACTING_RE.fullmatch(_core_acting_text(resp, (name,))):
             review.flag("导演", name + " 缺可见表演反应（勿仅写抽象情绪标签，请转为可见行为、姿态或节奏变化）")
         if any(tok in cue + resp for tok in ("{", "}", "<", ">", "微表演细节")):
@@ -767,12 +969,28 @@ def _format_move_line(move, focus, read_point=None, review=None):
 def serialize_shot(plan, s, i, start, end, action, acting, review, *, neutral=False, micro_acting_mode="separate"):
     if micro_acting_mode not in ("separate", "inline"):
         raise ValueError("micro_acting_mode 仅支持 separate 或 inline")
+    raw_detail = s.get("detail")
+    if raw_detail is not None and not isinstance(raw_detail, dict):
+        review.flag("连续", "detail 须为对象")
+        detail_map = {}
+    else:
+        detail_map = raw_detail or {}
     for name in s["visible"]:
+        if name not in plan["assets"]:
+            review.flag("连续", "引用未建档视觉主体 " + name)
+            continue
         a = plan["assets"][name]
         if a["kind"] == "audio":
             review.flag("连续", "声音不能作视觉主体")
-        variant = s.get("detail", {}).get(name)
-        review.clean(a["details"][variant] if variant else a["lock"])
+        variant = detail_map.get(name)
+        if variant is not None:
+            details_map = a.get("details")
+            if not isinstance(details_map, dict) or variant not in details_map:
+                review.flag("连续", f"资产 {name} 缺失细项变体 {variant}")
+            else:
+                review.clean(details_map[variant])
+        else:
+            review.clean(a["lock"])
     angle_clean = s["angle"]
     if s["size"] in angle_clean or (s["size"] == "全景" and angle_clean.endswith("宽景")):
         angle_size = angle_clean
@@ -781,14 +999,17 @@ def serialize_shot(plan, s, i, start, end, action, acting, review, *, neutral=Fa
             if angle_clean.endswith(bs):
                 angle_clean = angle_clean[:-len(bs)]
                 break
+        if re.search(r"(?:单人|双人|三人|多人|群像|过肩|主观|客观|正拍|反拍|斜拍|平拍|俯拍|仰拍|侧拍)镜$", angle_clean):
+            angle_clean = angle_clean[:-1]
         angle_size = f"{angle_clean}{s['size']}"
     framing = "，".join(filter(None, [s["lens"], angle_size, s["composition"]]))
-    if s.get("looks") and not re.search(r"仰拍|俯拍|陡仰|垂直", angle_size + s["composition"]):
+    valid_looks = [lk for lk in (s.get("looks") or ()) if isinstance(lk, (list, tuple)) and len(lk) == 3 and all(isinstance(x, str) for x in lk)]
+    if valid_looks and not re.search(r"仰拍|俯拍|陡仰|垂直", angle_size + s["composition"]):
         if not neutral:
-            if gaze_notes := [f"{w}面朝画{d}" for w, _, d in s["looks"] if d in ("左", "右") and f"画{d}" not in framing]:
+            if gaze_notes := list(dict.fromkeys(f"{w}面朝画{d}" for w, _, d in valid_looks if d in ("左", "右") and f"画{d}" not in framing)):
                 framing += "，" + "，".join(gaze_notes)
         elif not GAZE_CUE_RE.search(s["angle"] + s["composition"]):
-            mg = "、".join(f"{w}朝画{d}" if d in ("左", "右") else f"{w}望向{d}" for w, _, d in s["looks"])
+            mg = "、".join(f"{w}朝画{d}" if d in ("左", "右") else f"{w}望向{d}" for w, _, d in valid_looks)
             review.flag("构图", f"构图未显式写明视线方向（{mg}），确认画面朝向已清晰", 0)
     move_line = _format_move_line(s["move"], s["focus"], s.get("read_point"), review=review)
     video = f"[{sec(start)}-{sec(end)}s] 镜头{i}\n机位：{framing}。\n摄影机运动：{move_line}。\n背景与光影：{s['light']}。\n动作：{action}"
@@ -854,7 +1075,7 @@ def _build_craft_summary(plan, results, medium, runtime):
         ))
         ep_sizes = list(dict.fromkeys(ep_sizes + sizes))
         ep_focals = list(dict.fromkeys(ep_focals + focals))
-        sfx_n = sum(1 for s in shots if any(st.get("sfx") for st in s["steps"]))
+        sfx_n = sum(1 for s in shots if any(isinstance(st, dict) and st.get("sfx") for st in (s["steps"] if isinstance(s.get("steps"), list) else ())))
         dof_n = sum(1 for s in shots if DOF_OPENER_RE.match(s["light"].strip()))
         ep_shots, ep_sfx, ep_dof, chars = ep_shots + n, ep_sfx + sfx_n, ep_dof + dof_n, len(res["video"])
         top_terms = _extract_top_repeated_terms(_strip_unit_speech(res["video"], res.get("spoken_parts", ())), exclude_names=names)
@@ -863,7 +1084,6 @@ def _build_craft_summary(plan, results, medium, runtime):
             (n >= 3 and sfx_n == n, f"全单元 {n}/{n} 镜均含音效（无静音留白），可按戏型核对声场呼吸"),
             (not is_non_opt and n >= 3 and len(focals) == 1, f"单单元仅用单一焦段（{focals[0] if focals else ''}），确认是否有意定焦美学"),
             (n >= 4 and len(sizes) <= 2, f"单单元 {n} 镜仅用 {len(sizes)} 种景别（{'/'.join(sizes)}），可复核景别变化"),
-            (chars > 3500, f"复制块 {chars} 字偏高，建议结合高频词核查跨栏复读"),
         ) if cond]
         unit_entries.append({
             "unit": res["unit"]["id"], "shots": n, "chars": chars,
@@ -883,25 +1103,41 @@ def _build_craft_summary(plan, results, medium, runtime):
     }
 
 
-def check_speech(beats, speech, use_sapi, review, *, speech_norm=()):
+def check_speech(beats, speech, use_sapi, review, *, speech_norm=(), montage_order=False):
     by_beat, first_seen = collections.defaultdict(list), []
     for key, part, *_ in speech:
         if key not in by_beat:
             first_seen.append(key)
         by_beat[key].append(part)
     expected = [k for k, b in beats.items() if "line" in b]
-    if first_seen != expected:
+    if (set(first_seen) != set(expected) or len(first_seen) != len(expected)) if montage_order else (first_seen != expected):
         review.flag("剧本", "说话节拍重复、缺失或顺序改变")
     for key in expected:
         raw_line = beats[key]["line"]
         if not (joins_line([apply_speech_norm(raw_line, speech_norm)], by_beat[key]) or joins_line([raw_line], by_beat[key])):
             review.flag("剧本", "对白未逐字复原 " + key)
     if not use_sapi:
+        latin_ch = r"A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1e00-\u1eff"
         for row in speech:
             key, line, window, label = row[:4]
             pace = row[4] if len(row) > 4 else "normal"
-            han, latin = len(re.findall(r"[\u3400-\u9fff]", line)), len(re.findall(r"[A-Za-z]+(?:['’][A-Za-z]+)*", line))
-            est, win_f = (han / 5.5 + latin / 4.2) if pace == "fast" else (han / 4.5 + latin / 3.45), float(window)
+            fast = pace == "fast"
+            han = len(re.findall(r"[\u3400-\u9fff]", line))
+            latin = len(re.findall(rf"[{latin_ch}]+(?:['’][{latin_ch}]+)*", line))
+            kana_hangul = len(re.findall(r"[\u3040-\u30ff\uac00-\ud7af]", line))
+            digits = len(re.findall(r"\d", line))
+            other_alpha = len(re.findall(rf"[^\W\d_\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af{latin_ch}]", line))
+            est = (
+                han / (5.5 if fast else 4.5)
+                + latin / (4.2 if fast else 3.45)
+                + kana_hangul / (7.5 if fast else 6.0)
+                + digits / (4.5 if fast else 3.5)
+                + other_alpha / (14.0 if fast else 11.0)
+            )
+            win_f = float(window)
+            if kana_hangul or other_alpha or (digits and not han and not latin):
+                review.at(label)
+                review.flag("视频", f"{key} 含非中英或纯数字口播，非 SAPI 仅按保守语速估算（{est:.2f}s / 窗 {win_f:.2f}s），请实测语速", 0)
             if est > win_f * 1.5:
                 review.at(label)
                 review.flag("视频", f"{key} 纸面口播严重超窗（估算 {est:.2f}s > 1.5×分配窗 {win_f:.2f}s），物理不可播")
@@ -971,7 +1207,8 @@ def _assemble_unit(plan, unit, scene, uid, layout, headers, results_shots, opera
         for msg in bad:
             review.flag("视频", msg)
         for msg in warn:
-            review.flag("表达", msg.replace("（软提示）", ""), 0 if "（软提示）" in msg else 2)
+            cost = 0 if "（软提示）" in msg else (4 if "负向排雾或排补光词" in msg else 2)
+            review.flag("表达", msg.replace("（软提示）", ""), cost)
         return video
 
     # Neutral (HappyWan default) unit assembly and verification
@@ -985,7 +1222,7 @@ def _assemble_unit(plan, unit, scene, uid, layout, headers, results_shots, opera
         if cond:
             review.flag("视频", msg)
     counts_3 = [ref_meta["counts"]["image"], ref_meta["counts"]["video"], ref_meta["counts"]["audio"]]
-    for msg in check_ref_caps(counts_3, tuple(cfg("max_slots", (50, 10, 10))), int(cfg("max_total_refs", 70))):
+    for msg in check_ref_caps(counts_3, tuple(cfg("max_slots", (50, 10, 10))), int(cfg("max_total_refs", 70)), require_visual_for_audio=False):
         review.flag("视频", msg)
 
     unbound = []
@@ -993,7 +1230,8 @@ def _assemble_unit(plan, unit, scene, uid, layout, headers, results_shots, opera
         ltxt = _asset_lock_for_unit(a, uid, review).rstrip("。")
         vc = _clean_voice_desc(a, plan["voices"], nm) if nm in ref_meta["voice_in_header"] else ""
         unbound.append(f"{nm}：{ltxt}{f'；声线：{vc}' if vc else ''}。")
-    require_style = bool(cfg("require_style", False) or profile is not None)
+    req_raw = cfg("require_style")
+    require_style = bool(req_raw) if req_raw is not None else (profile is not None)
     raw_style, unit_style = unit.get("style"), ""
     if raw_style is not None:
         if isinstance(raw_style, dict) and template:
@@ -1032,12 +1270,21 @@ def _assemble_unit(plan, unit, scene, uid, layout, headers, results_shots, opera
             review.flag(cat, msg + m[0], cost)
     for idx_r, row in enumerate(results_shots):
         sh_ns = _strip_unit_speech(row["video"], unit_spoken_parts)
-        step_acts = [_strip_unit_speech(st["action"], unit_spoken_parts) for st in row["shot"]["steps"]]
-        for kind, val, _ in scan_shot_common(row["shot"]["light"], step_acts, sh_ns, row["start"], row["stop"], is_first=(idx_r == 0), neutral=True):
+        raw_steps = row["shot"].get("steps")
+        step_acts = [
+            _strip_unit_speech(st["action"], unit_spoken_parts)
+            for st in (raw_steps if isinstance(raw_steps, list) else ())
+            if isinstance(st, dict) and isinstance(st.get("action"), str)
+        ]
+        raw_act = row["shot"].get("acting")
+        perf_txts = [f"{v.get('cue', '')} {v.get('response', '')}" for v in raw_act.values() if isinstance(v, dict)] if isinstance(raw_act, dict) else []
+        for kind, val, _ in scan_shot_common(row["shot"]["light"], step_acts, sh_ns, row["start"], row["stop"], is_first=(idx_r == 0), neutral=True, acting_texts=perf_txts):
             if kind == "pink_light":
                 review.flag("表达", f"{row['id']} 光影含白象式负向词：{val}", 4)
             elif kind == "screen_side":
-                review.flag("连续", f"{row['id']} 动作步含静态画面方位词（静态站位归机位栏，仅允许动态移动方向矢）：{val}", 3)
+                review.flag("连续", f"{row['id']} 动作步含静态画面方位词（静态站位归机位栏；静止凝视宜写实景目标或「目光未移」，发生视线转移时按实际眼动或转头幅度描写，确有叙事需要可留存）：{val}", 0)
+            elif kind == "acting_screen_side":
+                review.flag("连续", f"{row['id']} 微表演含静态画面方位词（静态朝向归机位栏；静止凝视宜写实景目标或「目光未移」，发生视线转移时按实际眼动或转头幅度描写，确有叙事需要可留存）：{val}", 0)
             elif kind == "shot1_prev":
                 review.flag("连续", "单元首镜含跨片段相对指代，首镜须自洽写出开场状态：" + val)
             elif kind == "stiff":
@@ -1065,9 +1312,13 @@ def _validate_board_config(plan, source, profile, template, use_sapi, ledger, sp
     norm_pairs = parse_speech_norm(plan.get("speech_norm")) + parse_speech_norm((profile or {}).get("speech_norm")) + parse_speech_norm(speech_norm)
     beats = source_check(plan, source, review, speech_norm=norm_pairs)
     model, ratio, project = plan["model"], plan["ratio"], profile is not None
+    if model not in ("neutral", "Seedance 2.0"):
+        raise ValueError(f"仅支持 neutral 或 Seedance 2.0 的结构化草案，请按 SKILL.md 路由其他平台（收到 {model!r}）")
     ratio_pat = r"[1-9]\d*(?:\.\d+)?:[1-9]\d*(?:\.\d+)?" if model == "neutral" else r"[1-9]\d*:[1-9]\d*"
-    if model not in ("neutral", "Seedance 2.0") or not re.fullmatch(ratio_pat, ratio):
-        raise ValueError("仅支持 neutral 或 Seedance 2.0 的结构化草案，请按 SKILL.md 路由其他平台")
+    if not isinstance(ratio, str) or not re.fullmatch(ratio_pat, ratio):
+        if model == "Seedance 2.0":
+            raise ValueError(f"Seedance 2.0 仅支持整数画幅比（如 9:16、16:9、21:9；宽银幕 2.39:1 请映射为 21:9），收到 {ratio!r}")
+        raise ValueError(f"无效画幅比 {ratio!r}（示例：9:16、16:9、2.39:1）")
     if plan.get("profile_required") and not profile:
         raise ValueError("此方案须传入项目配置")
     if project:
@@ -1111,7 +1362,8 @@ def _validate_board_config(plan, source, profile, template, use_sapi, ledger, sp
                     for k in ("shot", "unit", "spec", "type", "handoff"):
                         if node.get(k):
                             review.clean(str(node[k]))
-    ref_syntax, micro_acting_mode, default_pace = _cfg(profile, plan, "ref_syntax", "index"), _cfg(profile, plan, "micro_acting_mode", "separate"), _cfg(profile, plan, "pace", "normal")
+    default_acting_mode = "inline" if model == "neutral" else "separate"
+    ref_syntax, micro_acting_mode, default_pace = _cfg(profile, plan, "ref_syntax", "index"), _cfg(profile, plan, "micro_acting_mode", default_acting_mode), _cfg(profile, plan, "pace", "normal")
     if model == "neutral" and ref_syntax not in ("index", "at"):
         raise ValueError("neutral 的 ref_syntax 仅支持 index 或 at")
     if micro_acting_mode not in ("separate", "inline"):
@@ -1128,29 +1380,82 @@ def _validate_board_config(plan, source, profile, template, use_sapi, ledger, sp
 
 
 def compile_board(plan, source, profile=None, template=None, use_sapi=False, ledger=None, *,
-                  assets_dir=None, speech_norm=None):
+                  assets_dir=None, speech_norm=None, svg_dirs=None):
     plan = copy.deepcopy(plan)
     review = Review()
     beats, opts = _validate_board_config(plan, source, profile, template, use_sapi, ledger, speech_norm, review)
     model, ratio, project, medium = opts["model"], opts["ratio"], opts["project"], opts["medium"]
+    montage_order = bool(plan.get("montage_order"))
+    non_char_role_re = re.compile(r"^(?:(?:G-)?[SPV]\d|场景|实景|道具|载具|车辆|物件|静物|建筑|环境)|(?:场景|实景|道具|载具|物件|比例锚|空镜|环境)参考", re.I)
+    char_role_kw_re = re.compile(r"人物|角色|主角|配角|反派|造型|定妆|群演")
+    scene_assets = {sc["asset"] for sc in plan["scenes"].values() if sc.get("asset")}
+    shot_char_refs = (
+        set(plan.get("voices") or ())
+        | {b["speaker"] for b in plan["beats"] if isinstance(b, dict) and b.get("speaker")}
+        | {
+            nm for u in plan["units"] for sh in u["shots"]
+            for nm in (
+                *(sh.get("faces") or ()),
+                *(sh["acting"].keys() if isinstance(sh.get("acting"), dict) else ()),
+                *(lk[0] for lk in (sh.get("looks") or ()) if isinstance(lk, (list, tuple)) and lk and isinstance(lk[0], str)),
+            )
+        }
+    )
+    char_assets = set()
+    for nm, a in plan["assets"].items():
+        if a.get("kind") != "image" or nm in scene_assets:
+            continue
+        role_s, fname_s = str(a.get("role") or "").strip(), Path(str(a.get("file") or "")).name
+        if re.match(r"^(?:G-)?[SPV]\d", fname_s, re.I) or re.match(r"^(?:G-)?[SPV]\d", role_s, re.I):
+            continue
+        if nm in shot_char_refs or _HTML_CHAR_RE.match(role_s) or _HTML_CHAR_RE.match(fname_s):
+            char_assets.add(nm)
+        elif not non_char_role_re.search(role_s) and char_role_kw_re.search(role_s):
+            char_assets.add(nm)
     owned, speech, results, seen = [], [], [], set()
+    shot_seq, owner_shot_idx, jcut_refs = 0, {}, []
+    svg_owners, svg_orig_names = collections.defaultdict(list), {}
+    check_svg_dirs = [
+        Path(d) for d in (
+            *(svg_dirs or ()),
+            *((assets_dir if isinstance(assets_dir, (list, tuple)) else [assets_dir]) if assets_dir is not None else ()),
+        ) if d
+    ]
+    svg_dir_idx = collect_svg_files(svg_dirs=check_svg_dirs)[1] if (assets_dir is not None or svg_dirs is not None) else None
     sides, last_h_looks, previous_scene, axis, previous_shot, runtime, scene_exit_states = {}, {}, None, None, None, Decimal(0), {}
 
     for unit in plan["units"]:
         uid, scene_id = unit["id"], unit["scene"]
-        scene = plan["scenes"][scene_id]
         review.at(uid)
+        if scene_id not in plan["scenes"]:
+            review.flag("连续", f"引用未知场景 {scene_id}")
+            continue
+        scene = plan["scenes"][scene_id]
         _check_keys(unit, "unit", uid, review)
         if (bsvg := unit.get("blocking_svg")) is not None:
+            bf_valid = None
             if isinstance(bsvg, dict):
                 _check_keys(bsvg, "blocking_svg", f"{uid}.blocking_svg", review)
                 bf, bc = bsvg.get("file"), bsvg.get("caption")
                 if not isinstance(bf, str) or not bf.strip() or not bf.strip().lower().endswith(".svg"):
                     review.flag("表达", "blocking_svg.file 须为非空 .svg 路径或文件名")
+                else:
+                    bf_valid = bf.strip()
                 if bc is not None and not isinstance(bc, str):
                     review.flag("表达", "blocking_svg.caption 须为字符串")
             elif not isinstance(bsvg, str) or not bsvg.strip() or not bsvg.strip().lower().endswith(".svg"):
                 review.flag("表达", "blocking_svg 须为非空 .svg 路径字符串或 {file, caption} 对象")
+            else:
+                bf_valid = bsvg.strip()
+            if bf_valid:
+                bkey = Path(bf_valid).name.lower()
+                svg_owners[bkey].append(uid)
+                svg_orig_names.setdefault(bkey, Path(bf_valid).name)
+                if svg_dir_idx is not None and resolve_svg_file(bf_valid, base_dirs=check_svg_dirs, by_base=svg_dir_idx) is None:
+                    if assets_dir is not None:
+                        review.flag("视频", f"本地俯视调度图文件缺失：{bf_valid}")
+                    else:
+                        review.flag("表达", f"本地未找到俯视调度图文件：{bf_valid}（离线 HTML 将降级回首尾态与轴线）", 0)
         if results and uid != f"U-{int(results[-1]['unit']['id'][2:]) + 1:02}":
             review.flag("连续", "单元编号跳号或错序")
         if not unit["shots"] or uid in seen or not re.fullmatch(r"U-\d{2,}", uid):
@@ -1182,6 +1487,8 @@ def compile_board(plan, source, profile=None, template=None, use_sapi=False, led
                 ):
                     review.flag("视频", f"本地参考文件缺失：{raw_file}（查找目录：{', '.join(str(b) for b in base_dirs)}）")
         layout = review.clean(unit["layout"], allow_newlines=True)
+        if unit.get("plan_b") is not None and (str(unit["plan_b"]).strip() != "" or not isinstance(unit["plan_b"], str)):
+            unit["plan_b"] = review.clean(unit["plan_b"], check_vague=False, field="plan_b")
         if model == "neutral":
             _check_neutral_spatial(layout, "空间布局", review)
         for field in ("where", "look"):
@@ -1192,10 +1499,29 @@ def compile_board(plan, source, profile=None, template=None, use_sapi=False, led
 
         results_shots, spoken_offscreen, unit_spoken_parts, time = [], set(), [], Decimal(0)
         for i, s in enumerate(unit["shots"], 1):
+            shot_seq += 1
             sid = f"{uid}-S{i:02}"
             review.at(sid)
             _check_keys(s, "shot", sid, review)
-            for idx_st, st_obj in enumerate(s.get("steps", ()), 1):
+            for fk, allow_missing, allow_none, msg in (
+                ("visible", False, False, "visible 须为资产名数组"),
+                ("offscreen", True, False, "offscreen 须为资产名数组"),
+                ("owns", False, True, "owns 须为节拍编号数组"),
+                ("continues", True, True, "continues 须为节拍编号数组"),
+                ("j_cut", True, True, "j_cut 须为节拍编号数组"),
+            ):
+                if allow_missing and fk not in s:
+                    continue
+                if s.get(fk) is None:
+                    if allow_none:
+                        s[fk] = []
+                    elif not allow_missing:
+                        review.flag("剧本", msg)
+                        s[fk] = []
+                elif not isinstance(s[fk], list):
+                    review.flag("剧本", msg)
+                    s[fk] = []
+            for idx_st, st_obj in enumerate(s.get("steps", ()) if isinstance(s.get("steps"), list) else (), 1):
                 _check_keys(st_obj, "step", f"{sid}.steps[{idx_st}]", review)
             if isinstance(s.get("acting"), dict):
                 for act_nm, act_obj in s["acting"].items():
@@ -1208,28 +1534,53 @@ def compile_board(plan, source, profile=None, template=None, use_sapi=False, led
                 else:
                     s[k] = review.clean(s[k], check_vague=(k not in NON_VISUAL_SHOT_FIELDS), field=k)
             s["cut"] = review.clean(s["cut"], check_vague=False) if (i < len(unit["shots"]) or s.get("cut")) else ""
-            if not (s["owns"] or s.get("continues")) or len(set(s["visible"])) != len(s["visible"]):
+            if s.get("plan_b") is not None and (str(s["plan_b"]).strip() != "" or not isinstance(s["plan_b"], str)):
+                s["plan_b"] = review.clean(s["plan_b"], check_vague=False, field="plan_b")
+            is_vis_ins = bool(s.get("visual_insert"))
+            if is_vis_ins:
+                if s["owns"] or s.get("continues") or s.get("j_cut"):
+                    review.flag("剧本", "visual_insert 纯视觉插镜不可同时绑定 owns、continues 或 j_cut")
+                if any(isinstance(st, dict) and "speech" in st for st in (s["steps"] if isinstance(s.get("steps"), list) else ())):
+                    review.flag("剧本", "visual_insert 纯视觉插镜不可夹带对白")
+            if (not is_vis_ins and not (s["owns"] or s.get("continues"))) or len(set(s["visible"])) != len(s["visible"]):
                 review.flag("剧本", "缺新增信息或重复主体")
             for k in s.get("continues", []):
-                if k not in owned:
+                if k not in beats:
+                    review.flag("剧本", "continues 引用未知节拍 " + str(k))
+                elif k not in owned:
                     review.flag("剧本", "接续尚未发生的节拍 " + k)
+            valid_scenes = {scene_id, *(unit.get("extra_scenes") or ())}
             for k in s["owns"]:
-                if beats[k]["scene"] != scene_id:
-                    review.flag("剧本", "原文场次不符 " + k)
-            owned.extend(s["owns"])
+                if k not in beats:
+                    review.flag("剧本", "owns 引用未知节拍 " + str(k))
+                else:
+                    if beats[k]["scene"] not in valid_scenes:
+                        review.flag("剧本", "原文场次不符 " + k)
+                    owner_shot_idx.setdefault(k, shot_seq)
+            for k in s.get("j_cut", []):
+                if k not in beats:
+                    review.flag("剧本", "j_cut 引用未知节拍 " + str(k))
+                elif "line" not in beats[k]:
+                    review.flag("剧本", f"j_cut 节拍 {k} 无对白，仅对白先声可使用 j_cut")
+                elif k in owned or k in s["owns"]:
+                    review.flag("剧本", f"j_cut 节拍 {k} 已被当前或前镜归属，接续请用 continues")
+                else:
+                    jcut_refs.append((shot_seq, sid, k))
+            owned.extend(k for k in s["owns"] if k in beats)
             declared = set(s["visible"]) | set(s.get("offscreen", [])) | {scene["asset"]} | extra_assets
-            pic_txt = " ".join([s["composition"], s["light"]] + [x["action"] for x in s["steps"]])
+            pic_txt = " ".join([s["composition"], s["light"]] + [x["action"] for x in (s["steps"] if isinstance(s.get("steps"), list) else ()) if isinstance(x, dict) and isinstance(x.get("action"), str)])
             for name, asset in plan["assets"].items():
                 if asset["kind"] == "image" and len(name) >= 2 and name in pic_txt and name not in declared:
                     pic_clean = re.sub(
-                        rf"(?:想起|回忆|提到|说起|提及|念及|望向|瞥向|看向|扫向|朝向|面向|听见[^，。；\n]{{0,6}})(?:[^，。；\n]{{0,4}})?{re.escape(name)}"
+                        rf"(?:想起|回忆|提到|说起|提及|念及|望向|瞥向|看向|扫向|朝向|面向|钉向|转向|回望|紧盯|冷望|听见[^，。；\n]{{0,6}})(?:[^，。；\n]{{0,4}})?{re.escape(name)}"
+                        rf"|等{re.escape(name)}(?:表态|开口|回应|答复)"
                         rf"|{re.escape(name)}(?:的)?(?:亲笔|字迹|笔迹|签名|旧照|照片|铃声|提示音|震动声|响起|的回忆|的往事|背影|声音|脚步声|气息|方向|一侧)",
                         "", pic_txt,
                     )
                     if name in pic_clean:
                         review.flag("连续", "正文提及未登记可见或画外资产 " + name)
             for name in s["visible"]:
-                if any(w in pic_txt for w in plan["assets"][name].get("conflicts", [])):
+                if name in plan["assets"] and any(w in pic_txt for w in plan["assets"][name].get("conflicts", [])):
                     review.flag("连续", "画面与当前资产版本矛盾 " + name)
             if previous_shot:
                 if previous_shot["purpose"] == s["purpose"]:
@@ -1239,17 +1590,17 @@ def compile_board(plan, source, profile=None, template=None, use_sapi=False, led
             previous_shot = s
             hfov = camera_check(s, review, ratio, medium=medium)
             if model == "neutral":
-                _check_neutral_spatial(" ".join([s["axis"], s["composition"], s["light"]] + [x["action"] for x in s["steps"]]), "镜头正文", review)
-            if project and len(s["screen"]) > 1 and hfov is None and medium not in NON_OPTICAL_MEDIUMS:
+                _check_neutral_spatial(" ".join([s["axis"], s["composition"], s["light"]] + [x["action"] for x in (s["steps"] if isinstance(s.get("steps"), list) else ()) if isinstance(x, dict) and isinstance(x.get("action"), str)]), "镜头正文", review)
+            if project and sum(1 for n in s["visible"] if n in char_assets) > 1 and hfov is None and medium not in NON_OPTICAL_MEDIUMS:
                 review.flag("构图", "多人镜缺视锥边界点")
             if "in" not in s:
                 s["in"] = state.copy()
                 review.repairs.append(sid + " 从上一镜终态补齐首态")
-            if s["steps"] and "until" not in s["steps"][-1]:
+            if isinstance(s.get("steps"), list) and s["steps"] and isinstance(s["steps"][-1], dict) and "until" not in s["steps"][-1]:
                 s["steps"][-1]["until"] = s["seconds"]
                 review.repairs.append(sid + " 末步按定长闭合")
             continuity(s, state, sides, axis, review, last_h_looks)
-            state, axis, stop = s["out"], s["axis"], time + dec(s["seconds"])
+            state, axis, stop = (s["out"] if isinstance(s.get("out"), dict) else state), s["axis"], time + dec(s["seconds"])
             if stop <= time:
                 review.flag("视频", "镜长必须为正")
             action = build_steps(
@@ -1265,7 +1616,7 @@ def compile_board(plan, source, profile=None, template=None, use_sapi=False, led
                 focal_txt = (s["move"] + " " + s["focus"]) if (not s["focus"] or EXPLICIT_FOCUS_RE.search(s["move"])) else s["focus"]
                 if anchor not in s["composition"] or anchor not in focal_txt:
                     review.flag("构图", "必读部位未同时进入构图和落焦 " + anchor)
-            acting = performance(s, plan["voices"], beats, review, micro_acting_mode=opts["micro_acting_mode"])
+            acting = performance(s, plan["voices"], beats, review, micro_acting_mode=opts["micro_acting_mode"], medium=medium, pace=opts["default_pace"])
             video, _ = serialize_shot(plan, s, i, time, stop, action, acting, review, neutral=(model == "neutral"), micro_acting_mode=opts["micro_acting_mode"])
             results_shots.append(dict(id=sid, shot=s, video=video, hfov=hfov, acting=bool(acting), start=time, stop=stop))
             time = stop
@@ -1279,21 +1630,30 @@ def compile_board(plan, source, profile=None, template=None, use_sapi=False, led
         runtime += time
         if project:
             for nm in set().union(*(set(s["visible"]) for s in unit["shots"])) | {scene["asset"]} | extra_assets:
-                if not plan["assets"][nm].get("file") and not plan["assets"][nm].get("text_only_reason"):
+                if nm in plan["assets"] and not plan["assets"][nm].get("file") and not plan["assets"][nm].get("text_only_reason"):
                     review.flag("视频", "未绑定视觉参考或记录文字方案依据 " + nm)
         scene_exit_states[scene_id] = dict(state)
         unit_obj = bool(unit.get("object_only", _cfg(profile, plan, "object_only", False)))
         op_head = f"【Unit {uid} 操作员上传清单】" + ("（纯器物/无人物单元）" if model == "Seedance 2.0" and unit_obj else "")
         operator = "\n".join([op_head, *rows]) + ("\n文字提案，未绑定参考文件" if model == "Seedance 2.0" and not rows else "")
         video = _assemble_unit(plan, unit, scene, uid, layout, headers, results_shots, operator, ref_meta, time, unit_spoken_parts, unit_obj, opts, review)
-        results.append(dict(unit=unit, shots=results_shots, operator=operator, video=video, ref_meta=ref_meta, spoken_parts=unit_spoken_parts))
+        eff_cfg = {"fps": opts["fps"], "no_music": opts["no_music"], "ref_syntax": opts["ref_syntax"], "medium": medium, "assets": plan["assets"]}
+        results.append(dict(unit=unit, shots=results_shots, operator=operator, video=video, ref_meta=ref_meta, spoken_parts=unit_spoken_parts, effective=eff_cfg))
 
     review.at("全局")
-    if owned != list(beats):
+    for j_idx, j_sid, k in jcut_refs:
+        if owner_shot_idx.get(k, -1) <= j_idx:
+            review.at(j_sid)
+            review.flag("剧本", f"j_cut 先声节拍 {k} 须由后续镜头在 owns 中归属")
+            review.at("全局")
+    for bkey, uids in svg_owners.items():
+        if len(uids) > 1:
+            review.flag("连续", f"多个单元复用同一俯视调度图「{svg_orig_names[bkey]}」（{'、'.join(uids)}），确认是否为同实景完全共享固定站位与机位组，否则请拆分为独立单元 SVG", 0)
+    if (len(owned) != len(beats) or set(owned) != set(beats)) if montage_order else (owned != list(beats)):
         review.flag("剧本", "节拍未按序唯一归属，核对漏拍、重复和提前揭示")
     if runtime != dec(plan["seconds"]):
         review.flag("视频", "总时长与目标不符，先核对获准的实装时长")
-    timing = check_speech(beats, speech, use_sapi, review, speech_norm=opts["norm_pairs"])
+    timing = check_speech(beats, speech, use_sapi, review, speech_norm=opts["norm_pairs"], montage_order=montage_order)
     report = review.report()
     report.update(
         seconds=float(runtime), shots=sum(len(u["shots"]) for u in results), chars=[len(u["video"]) for u in results],
@@ -1319,8 +1679,12 @@ def _md_table(title, headers, rows, lead=""):
 
 
 def markdown(plan, results, report):
+    eff = (results[0].get("effective") if results else None) or {}
+    if eff.get("assets"):
+        plan = {**plan, "assets": eff["assets"]}
     fence, beats = chr(96) * 3, {b["id"]: b for b in plan["beats"]}
-    doc = [f"# {plan['title']}", f"{plan['model']} · {plan['ratio']} · {sec(plan['seconds'])} 秒 · "
+    ratio_disp = f"{plan['ratio']}（API 投放映 21:9）" if (plan["model"] == "neutral" and plan["ratio"] == "2.39:1") else plan["ratio"]
+    doc = [f"# {plan['title']}", f"{plan['model']} · {ratio_disp} · {sec(plan['seconds'])} 秒 · "
            f"{report['shots']} 镜 · 文本检查最低 {report['minimum']}/100", "视频按单元整段使用。", "", "## 视觉档案", ""]
     if plan.get("notes"):
         doc[2:2] = ["", plan["notes"], ""]
@@ -1342,6 +1706,8 @@ def markdown(plan, results, report):
         doc += ["", f"## 单元 {unit['id']} · {unit['scene']} {scene['where']} · {sec(unit['seconds'])} 秒"]
         if unit.get("plot_overview"):
             doc.append(f"> **剧情概述**：{unit['plot_overview']}")
+        if unit.get("plan_b"):
+            doc.append(f"> **Plan B 拆镜预案**：{unit['plan_b']}")
         scene_summary = "。 ".join(
             str(scene.get(k)).strip().rstrip("。") for k in ("conflict", "turn", "mood", "sensory_contrast")
             if scene.get(k) and str(scene.get(k)).strip()
@@ -1349,7 +1715,8 @@ def markdown(plan, results, report):
         shot_rows = []
         for row in result["shots"]:
             s = row["shot"]
-            tags = s["owns"] + [f"续{k}" for k in s.get("continues", [])]
+            owns_s = s.get("owns") or []
+            tags = owns_s + [f"续{k}" for k in (s.get("continues") or [])] + [f"前声{k}" for k in (s.get("j_cut") or [])] + (["视觉插镜"] if s.get("visual_insert") else [])
             shot_rows.append([row["id"] + (" " + "、".join(tags) if tags else ""), sec(s["seconds"]) + "s",
                               " ".join(filter(None, [s["size"], s["lens"], s["angle"], s["composition"]])),
                               f"{s['move']}，{s['reason']}", s["purpose"], s["cut"] or "—"])
@@ -1365,12 +1732,17 @@ def markdown(plan, results, report):
                 "| 镜号与原文 | 时长 | 景别、机位及构图 | 运镜及动机 | 叙事目的 | 衔接 |", "|---|---|---|---|---|---|",
                 *(_md_row(r) for r in shot_rows)]
         for row in result["shots"]:
-            s, refs = row["shot"], row["shot"]["owns"] + row["shot"].get("continues", [])
-            doc += ["", f"### {row['id']} · {s['purpose']}", "原文　" + " / ".join(f"{k} {beats[k]['quote']}" for k in refs), "",
-                    f"轴侧　{s['axis']}　{s.get('bridge', '')}　视觉重心（画幅百分比）{s['center']}", "",
+            s = row["shot"]
+            refs = (s.get("owns") or []) + (s.get("continues") or []) + (s.get("j_cut") or [])
+            ref_line = "原文　" + (" / ".join(f"{k} {beats[k]['quote']}" for k in refs) if refs else "视觉插镜（无对应原文节拍）")
+            center_seg = f"　视觉重心（画幅百分比）{s['center']}" if s.get("center") is not None else ""
+            doc += ["", f"### {row['id']} · {s['purpose']}", ref_line, "",
+                    f"轴侧　{s['axis']}　{s.get('bridge', '')}{center_seg}", "",
                     "接入　" + state_text(s["in"]), "", "交出　" + state_text(s["out"]), ""]
             if row["hfov"]:
                 doc.append(f"设计水平视场角 {row['hfov']}°，按提案画门及镜头坐标计算。")
+            if s.get("plan_b"):
+                doc.append(f"Plan B 拆镜预案　{s['plan_b']}")
             doc += ["", "**视频镜内段落**", fence + "shot", row["video"], fence]
         if plan["model"] != "neutral" or "\n" in result["operator"]:
             doc += ["", "### 操作员上传清单", fence + "text", result["operator"], fence]
@@ -1468,6 +1840,8 @@ def _shot_plan_code(shot):
         return "OTS"
     if "主观" in angle or "POV" in angle.upper():
         return "POV"
+    if shot.get("size") == "单镜":
+        return "ONE"
     return _PLAN_SIZE_CODE.get(shot.get("size", ""), "MS")
 
 
@@ -1549,8 +1923,11 @@ def _build_html_thumbs(plan, asset_dirs=(), thumb_size=360, quality=78):
             alt = by_stem.get(Path(base).stem.lower())
             thumbs[anm] = miss("ext_mismatch" if alt else "missing", f"扩展名待核（磁盘为 {alt.suffix}）" if alt else "无本地缩略图")
             continue
-        if kind != "image" or Image is None or fp.suffix.lower() not in _HTML_IMG_EXTS:
+        if kind != "image" or fp.suffix.lower() not in _HTML_IMG_EXTS:
             thumbs[anm] = miss("missing", "非静态图像")
+            continue
+        if Image is None:
+            thumbs[anm] = miss("no_pillow", "未安装 Pillow，无法生成压缩缩略图")
             continue
         try:
             with Image.open(fp) as im:
@@ -1571,12 +1948,7 @@ def _build_html_thumbs(plan, asset_dirs=(), thumb_size=360, quality=78):
 
 def _build_html_blocking_svgs(plan, results, svg_dirs=()):
     base_dirs = [Path(d) for d in (svg_dirs or ()) if d and Path(d).is_dir()]
-    by_base = {}
-    for dp in base_dirs:
-        for fp in dp.rglob("*.svg"):
-            if fp.is_file():
-                by_base.setdefault(fp.name, fp)
-                by_base.setdefault(fp.name.lower(), fp)
+    _, by_base = collect_svg_files(svg_dirs=base_dirs)
     uri_cache, resolved = {}, {}
     for res in results:
         u = res["unit"]
@@ -1584,14 +1956,7 @@ def _build_html_blocking_svgs(plan, results, svg_dirs=()):
         if not raw:
             continue
         fn, cap = (str(raw.get("file") or "").strip(), str(raw.get("caption") or "").strip()) if isinstance(raw, dict) else (str(raw).strip(), "")
-        if not fn:
-            continue
-        p_raw = Path(fn)
-        fp = p_raw if p_raw.is_absolute() and p_raw.is_file() else next(
-            (cand for d in base_dirs if (cand := (d / p_raw)).is_file()),
-            by_base.get(p_raw.name) or by_base.get(p_raw.name.lower()),
-        )
-        if fp is None:
+        if not fn or (fp := resolve_svg_file(fn, base_dirs=base_dirs, by_base=by_base)) is None:
             continue
         key = str(fp.resolve())
         if key not in uri_cache:
@@ -1689,7 +2054,7 @@ def _render_html_shot(uid, idx_s, row, sc, beats, audio_by_spk):
     s, sid = row["shot"], row["id"]
     size = str(s.get("size") or "")
     pcode_attr = _shot_plan_code(s)
-    pcode_disp = _PLAN_SIZE_CODE.get(size) or next((c for kw, c in _PLAN_SIZE_CODE.items() if kw in size), "MS")
+    pcode_disp = pcode_attr
     lens = " · ".join(p.strip() for p in re.split(r"[、，,/]+", str(s.get("lens") or "")) if p.strip())
     steps = s.get("steps") or []
     has_speech, has_sfx = any("speech" in st for st in steps), any(st.get("sfx") for st in steps)
@@ -1744,22 +2109,26 @@ def _render_html_shot(uid, idx_s, row, sc, beats, audio_by_spk):
             ("光影", s.get("light", ""), ""),
         ) if v
     )
-    tags = s["owns"] + [f"续{k}" for k in s.get("continues", [])]
+    owns_s = s.get("owns") or []
+    tags = owns_s + [f"续{k}" for k in (s.get("continues") or [])] + [f"前声{k}" for k in (s.get("j_cut") or [])] + (["视觉插镜"] if s.get("visual_insert") else [])
     b_html = " / ".join(
-        f'<strong class="mono">{_html_esc(k)}</strong>（同上英文对白）' if str(beats[k]["quote"]).strip() in spoken_lines else f'<strong class="mono">{_html_esc(k)}</strong> {_html_md_inline(beats[k]["quote"])}'
-        for k in (s["owns"] + s.get("continues", [])) if k in beats
-    ) or "—"
-    intent = "".join(f'<div><strong>{lbl}：</strong>{_html_esc(s[k])}</div>' for k, lbl in (("reason", "运镜动机"), ("purpose", "叙事目的")) if s.get(k)) or "—"
+        f'<strong class="mono">{_html_esc(k)}</strong>（同上对白）' if str(beats[k]["quote"]).strip() in spoken_lines else f'<strong class="mono">{_html_esc(k)}</strong> {_html_md_inline(beats[k]["quote"])}'
+        for k in (owns_s + (s.get("continues") or []) + (s.get("j_cut") or [])) if k in beats
+    ) or ("视觉插镜（无对应原文节拍）" if s.get("visual_insert") else "—")
+    intent = "".join(f'<div><strong>{lbl}：</strong>{_html_esc(s[k])}</div>' for k, lbl in (("reason", "运镜动机"), ("purpose", "叙事目的"), ("plan_b", "Plan B 预案")) if s.get(k)) or "—"
+    audit_h = (
+        f'<details class="shot-audit"><summary><span class="mono audit-tag">{_html_esc("、".join(tags) or ("视觉插镜" if s.get("visual_insert") else "节拍"))}</span>原文 · 导演意图</summary>'
+        f'<div class="reveal-box shot-audit-body"><div><div class="audit-h">原文节拍</div><div>{b_html}</div></div><div><div class="audit-h">导演意图</div>{intent}</div></div></details>'
+    ) if (b_html != "—" or intent != "—") else ""
 
     return (
         f'<article class="shot-entry" id="shot-{_html_esc(sid)}" data-unit="{_html_esc(uid)}" data-plan="{_html_esc(pcode_attr)}" data-assets="{_html_esc(" | ".join(assets))}">'
         f'<div class="between wrap-row shot-top"><div class="row shot-id-group"><span class="shot-num">{idx_s:02d}</span><span class="shot-code">{_html_esc(sid)}</span>'
         f'<span class="shot-tc">{sec(row["start"])}–{sec(row["stop"])}s</span><span class="shot-dur">{sec(s["seconds"])}s</span></div>'
         f'<div class="row wrap-row shot-optics"><span class="plan-label">{_html_esc(size)}<span class="mono plan-en">{_html_esc(pcode_disp)}</span></span>'
-        f'<span class="sep" aria-hidden="true">·</span><span>{_html_esc(lens)}</span>{"".join(sigs)}</div></div>'
+        f'{(f"<span class=\"sep\" aria-hidden=\"true\">·</span><span>{_html_esc(lens)}</span>" if lens else "")}{"".join(sigs)}</div></div>'
         f'<div class="shot-body"><div>{"".join(act_blocks)}</div><div class="stack shot-craft">{craft}</div></div>'
-        f'<details class="shot-audit"><summary><span class="mono audit-tag">{_html_esc("、".join(tags) or "节拍")}</span>原文 · 导演意图</summary>'
-        f'<div class="reveal-box shot-audit-body"><div><div class="audit-h">原文节拍</div><div>{b_html}</div></div><div><div class="audit-h">导演意图</div>{intent}</div></div></details></article>'
+        f'{audit_h}</article>'
     )
 
 
@@ -1792,16 +2161,26 @@ def _render_html_unit(plan, res, multi, need_handle, beats, audio_by_spk, thumbs
     if u_rows:
         trs = []
         for idx_r, (lbl, tag, fn, desc) in enumerate(u_rows):
-            anm = file_name.get(fn) or str(desc).split("·")[0].strip()
-            caut = _html_caution(file_role.get(fn, str(desc)))
-            is_aud = "音" in lbl or str(fn).lower().endswith((".mp3", ".wav", ".m4a"))
-            th_el = f'<span class="row up-thumb-ph" aria-hidden="true">{_ICO_AUDIO}</span>' if is_aud else (f'<img class="up-thumb" data-thumb-ref="{_html_esc(anm)}" alt="">' if thumbs.get(anm, {}).get("uri") else '<span class="row up-thumb-ph" aria-hidden="true">图</span>')
+            fn = str(fn or "").strip()
+            anm = (file_name.get(fn) if fn else None) or str(desc).split("·")[0].strip()
+            caut = _html_caution(file_role.get(fn, str(desc)) if fn else str(desc))
+            is_aud = "音" in lbl or fn.lower().endswith((".mp3", ".wav", ".m4a"))
+            is_vid = "视" in lbl or fn.lower().endswith((".mp4", ".mov"))
+            th_el = (
+                f'<span class="row up-thumb-ph" aria-hidden="true">{_ICO_AUDIO}</span>' if is_aud
+                else (f'<img class="up-thumb" data-thumb-ref="{_html_esc(anm)}" alt="">' if thumbs.get(anm, {}).get("uri")
+                      else ('<span class="row up-thumb-ph" aria-hidden="true">视</span>' if is_vid else '<span class="row up-thumb-ph" aria-hidden="true">图</span>'))
+            )
             h_td = f'<td class="handle-code">{_html_esc(tag)}</td>' if need_handle else ""
             c_sp = f'<span class="up-caution">{_html_esc(caut if re.match(r"^(?:操作员)?注意[：:]", caut) else "注意：" + caut)}</span>' if caut else ""
+            file_cell = (
+                f'<button type="button" class="file-chip mono" data-copy-text="{_html_esc(fn)}" title="点击复制精确文件名">{_html_esc(fn)}</button>'
+                if fn else '<span class="muted">待绑定本地素材</span>'
+            )
             trs.append(
-                f'<tr><td style="width:28px;"><input type="checkbox" class="upload-chk" data-upload-key="{_html_esc(uid)}:{idx_r}" aria-label="已上传 {_html_esc(fn)}"></td>'
+                f'<tr><td style="width:28px;"><input type="checkbox" class="upload-chk" data-upload-key="{_html_esc(uid)}:{idx_r}" aria-label="已上传 {_html_esc(fn or tag)}"></td>'
                 f'<td style="width:128px;"><div class="row up-slot-cell">{th_el}<span>{_html_esc(lbl if need_handle else tag)}</span></div></td>'
-                f'{h_td}<td style="width:238px;"><button type="button" class="file-chip mono" data-copy-text="{_html_esc(fn)}" title="点击复制精确文件名">{_html_esc(fn)}</button></td>'
+                f'{h_td}<td style="width:238px;">{file_cell}</td>'
                 f'<td><span>{_html_esc(anm)}</span>{c_sp}</td></tr>'
             )
         h_th = '<th style="width:118px">模型句柄</th>' if need_handle else ""
@@ -1814,6 +2193,7 @@ def _render_html_unit(plan, res, multi, need_handle, beats, audio_by_spk, thumbs
     focus_btn = f'<button type="button" class="chapter-btn chapter-btn-focus focus-trigger" data-focus-unit="{_html_esc(uid)}" aria-pressed="false" title="仅查看本单元分镜并自动展开上传清单">{_ICO_FOCUS}<span>聚焦单元</span></button>' if multi else ""
     shots_h = "\n".join(_render_html_shot(uid, i, r, sc, beats, audio_by_spk) for i, r in enumerate(shots, 1))
     handoff_h = f'<p class="handoff-note"><strong>[下单元继承末态]（框外制片交接，不复制进视频模型）：</strong>{_html_esc(u["handoff_note"])}</p>' if u.get("handoff_note") else ""
+    plan_b_h = f'<p class="unit-turn"><span class="turn-label">Plan B</span>{_html_esc(u["plan_b"])}</p>' if u.get("plan_b") else ""
     no_still_cls = "" if has_still else " no-still"
     if blocking:
         b_title, b_cap = f"{uid} · 俯视空间与光影调度图", blocking["caption"]
@@ -1827,19 +2207,28 @@ def _render_html_unit(plan, res, multi, need_handle, beats, audio_by_spk, thumbs
             f'data-blocking-title="{_html_esc(b_title)}" data-blocking-caption="{_html_esc(b_cap)}" aria-label="放大查看 {_html_esc(b_title)}">'
             f'<img src="{blocking["uri"]}" alt="{_html_esc(b_title)}"></div></div></details>'
         )
-    else:
+    elif open_d or exit_d:
         ctx_h = (
             f'<details class="unit-context"><summary>首尾态与轴线（{len(open_d) or len(exit_d)} 项主体 · {len(axes)} 条轴线）</summary>'
             f'<div class="reveal-box unit-context-body"><div><span class="ctx-k">开场首态</span><div class="stack ctx-state-list">{fmt_st(open_d)}</div></div>'
             f'<div><span class="ctx-k">收尾终态</span><div class="stack ctx-state-list">{fmt_st(exit_d)}</div></div>'
             f'<div class="ctx-axis"><span class="ctx-k">空间轴线</span><div>{_html_esc(" / ".join(axes) or "—")}</div></div></div></details>'
         )
+    elif sc.get("look") or u.get("audio_global"):
+        spec_parts = []
+        if sc.get("look"):
+            spec_parts.append(f'<div><span class="ctx-k">视觉锁定</span><div class="stack ctx-state-list"><div>{_html_esc(sc["look"])}</div></div></div>')
+        if u.get("audio_global"):
+            spec_parts.append(f'<div><span class="ctx-k">全局声场</span><div class="stack ctx-state-list"><div>{_html_esc(u["audio_global"])}</div></div></div>')
+        ctx_h = f'<details class="unit-context"><summary>视觉锁定与全局声场</summary><div class="reveal-box unit-context-body">{"".join(spec_parts)}</div></details>'
+    else:
+        ctx_h = ""
     return (
         f'<section class="unit-block" id="unit-{_html_esc(uid)}" data-unit-id="{_html_esc(uid)}" data-scene="{_html_esc(sc_id)}">'
         f'<header class="chapter-head{no_still_cls}">{still_btn}'
         f'<div><div class="row wrap-row chapter-meta-row"><span class="chapter-uid">{_html_esc(uid)}</span><h2>{_html_esc(sc["where"])}</h2>'
         f'<span class="chapter-specs">场 {_html_esc(sc_id)} · {sec(u["seconds"])}s · {len(shots)} 镜</span></div>'
-        f'{trans}<p class="unit-turn"><span class="turn-label">剧情概述</span>{_html_esc(turn or "—")}</p></div>'
+        f'{trans}<p class="unit-turn"><span class="turn-label">剧情概述</span>{_html_esc(turn or "—")}</p>{plan_b_h}</div>'
         f'<div class="stack chapter-right">{cast_h}<div class="row chapter-actions">'
         f'<button type="button" class="chapter-btn chapter-btn-prompt" data-jump-dock="{_html_esc(uid)}" title="直达本单元视频提示词并展开上传清单">{_ICO_DOCK}<span>直达提示词</span></button>{focus_btn}</div></div></header>'
         f'{ctx_h}'
@@ -1870,8 +2259,12 @@ def render_html(plan, results, report, *, asset_dirs=(), svg_dirs=(), thumb_size
     beats = {b["id"]: b for b in plan["beats"]}
     sids = list(dict.fromkeys(r["unit"]["scene"] for r in results))
     scope_txt = f"1 场 {sids[0]}" if len(sids) == 1 else f"{len(sids)} 场 {sids[0]}–{sids[-1]}"
-    fps = str(plan.get("fps", 24))
-    audio_txt = f"{fps if fps.lower().endswith('fps') else fps + 'fps'} {'无配乐' if plan.get('no_music', True) else '含配乐'}"
+    eff = (results[0].get("effective") if results else None) or {}
+    if eff.get("assets"):
+        plan = {**plan, "assets": eff["assets"]}
+    fps = str(eff.get("fps", plan.get("fps", 24)))
+    no_music = eff.get("no_music", plan.get("no_music", True))
+    audio_txt = f"{fps if fps.lower().endswith('fps') else fps + 'fps'} {'无配乐' if no_music else '含配乐'}"
 
     audio_by_spk, file_role, file_name = collections.defaultdict(list), {}, {}
     for anm, o in plan["assets"].items():
@@ -1887,9 +2280,6 @@ def render_html(plan, results, report, *, asset_dirs=(), svg_dirs=(), thumb_size
                 asset_units[anm].append(res["unit"]["id"])
 
     scan_dirs = list(asset_dirs or ())
-    for k in ("media_root", "audio_root"):
-        if plan.get(k) and Path(plan[k]).is_dir() and plan[k] not in scan_dirs:
-            scan_dirs.append(plan[k])
     thumbs = _build_html_thumbs(plan, asset_dirs=scan_dirs, thumb_size=thumb_size)
     blocking_svgs = _build_html_blocking_svgs(plan, results, svg_dirs=list(dict.fromkeys([*(svg_dirs or ()), *scan_dirs])))
     covers = _pick_html_covers(plan, results, thumbs)
@@ -1897,7 +2287,10 @@ def render_html(plan, results, report, *, asset_dirs=(), svg_dirs=(), thumb_size
     state_chain, omitted = _derive_state_chain(results)
     visual = [(a, o) for a, o in plan["assets"].items() if str(o.get("kind") or "image").lower() != "audio"]
     audio = [(a, o) for a, o in plan["assets"].items() if str(o.get("kind") or "").lower() == "audio"]
-    asset_badge = f"{len(visual)}图·{len(audio)}音" if audio else f"{len(visual)}图"
+    n_vid = sum(1 for _, o in visual if str(o.get("kind") or "").lower() == "video")
+    n_img = len(visual) - n_vid
+    badge_parts = ([f"{n_img}图"] if (n_img or not (n_vid or audio)) else []) + ([f"{n_vid}视"] if n_vid else []) + ([f"{len(audio)}音"] if audio else [])
+    asset_badge = "·".join(badge_parts)
 
     nav_btns, optgroups, frames, rail_segs, rail_nodes = [], ['<option value="">镜号直达…</option>'], [], [], []
     tot_sec = sum(max(1.0, float(r["unit"].get("seconds") or 0)) for r in results) or 1.0
@@ -1938,9 +2331,10 @@ def render_html(plan, results, report, *, asset_dirs=(), svg_dirs=(), thumb_size
 
     ledgers_h, modal_map = _render_html_ledgers(plan, visual, audio, thumbs, asset_units, state_chain, omitted)
     multi = len(results) > 1
-    need_handle = plan["model"] == "Seedance 2.0" or plan.get("ref_syntax") == "at"
+    need_handle = plan["model"] == "Seedance 2.0" or eff.get("ref_syntax", plan.get("ref_syntax")) == "at"
     units_h = "\n".join(_render_html_unit(plan, r, multi, need_handle, beats, audio_by_spk, thumbs, covers.get(r["unit"]["id"]), file_role, file_name, blocking_svgs.get(r["unit"]["id"])) for r in results)
     af_w, af_h = _html_aspect_px(plan.get("ratio", "9:16"))
+    ratio_disp = f"{plan['ratio']}（API 投放映 21:9）" if (plan["model"] == "neutral" and plan["ratio"] == "2.39:1") else plan["ratio"]
     state_btn = f'<button type="button" class="plain row util-btn" data-ledger-target="panel-state">状态链 <span class="u-cnt">{len(state_chain)}</span></button>' if state_chain else ""
     scope_sw = '<div class="seg-switch" role="group" aria-label="视图范围"><button type="button" data-scope-mode="all" class="is-active" aria-pressed="true">全集通览</button><button type="button" data-scope-mode="focus" aria-pressed="false">单元聚焦</button></div>' if multi else ""
     cols_css = f"repeat({min(5, len(results))}, minmax(0, 1fr))" if len(results) >= 5 else f"repeat({len(results)}, minmax(0, 260px))"
@@ -1959,7 +2353,7 @@ def render_html(plan, results, report, *, asset_dirs=(), svg_dirs=(), thumb_size
         '  <header class="topbar"><div class="between wrap-row topbar-in"><div class="row brand">'
         f'<span class="row ep-pill mono"><span class="ep-dot" aria-hidden="true"></span>{_html_esc(ep_badge)}</span>'
         f'<div class="brand-t"><h1>{_html_esc(ep_head)}</h1><div class="row wrap-row brand-sub mono">'
-        f'<span class="row plat-spec"><span class="aspect-box" style="width:{af_w}px;height:{af_h}px;" aria-hidden="true"></span>{_html_esc(plan["ratio"])} · {_html_esc(plat_short)}</span>'
+        f'<span class="row plat-spec"><span class="aspect-box" style="width:{af_w}px;height:{af_h}px;" aria-hidden="true"></span>{_html_esc(ratio_disp)} · {_html_esc(plat_short)}</span>'
         f'<span class="sep" aria-hidden="true">/</span><span>{_html_esc(scope_txt)}</span>'
         f'<span class="sep" aria-hidden="true">/</span><span>{len(results)} 单元 · {report["shots"]} 镜 · {sec(report["seconds"])}s</span>'
         f'<span class="sep" aria-hidden="true">/</span><span>{_html_esc(audio_txt)}</span></div></div></div>'
@@ -2025,16 +2419,29 @@ def main():
             read(args.ledger) if args.ledger else None,
             assets_dir=asset_dirs or None,
             speech_norm=speech_norm,
+            svg_dirs=svg_dirs,
         )
-        if args.verify_html and (h_errs := html_parity_check([r["video"] for r in results], read(args.verify_html))[0]):
+        same_html_target = bool(args.verify_html and args.html_out and args.verify_html.resolve() == args.html_out.resolve())
+        if args.verify_html and not same_html_target and (h_errs := html_parity_check([r["video"] for r in results], read(args.verify_html))[0]):
             report["veto"].extend(f"HTML · 视频 · {e}" for e in h_errs)
             report["pass_text"] = False
+        html_page = None
+        if report["pass_text"] and args.html_out:
+            html_page = render_html(plan, results, report, asset_dirs=thumb_dirs, svg_dirs=svg_dirs)
+            if same_html_target and (h_errs := html_parity_check([r["video"] for r in results], html_page)[0]):
+                report["veto"].extend(f"HTML · 视频 · {e}" for e in h_errs)
+                report["pass_text"] = False
         if report["pass_text"] and args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
             with args.out.open("w" if args.force else "x", encoding="utf-8", newline="\n") as out:
                 out.write(markdown(plan, results, report))
-        if report["pass_text"] and args.html_out:
+        if report["pass_text"] and args.html_out and html_page is not None:
+            args.html_out.parent.mkdir(parents=True, exist_ok=True)
             with args.html_out.open("w" if args.force else "x", encoding="utf-8", newline="\n") as hout:
-                hout.write(render_html(plan, results, report, asset_dirs=thumb_dirs, svg_dirs=svg_dirs))
+                hout.write(html_page)
+            if same_html_target and (h_errs := html_parity_check([r["video"] for r in results], read(args.verify_html))[0]):
+                report["veto"].extend(f"HTML · 视频 · {e}" for e in h_errs)
+                report["pass_text"] = False
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return int(not report["pass_text"])
     except (ValueError, OSError, KeyError, TypeError, IndexError, ArithmeticError, AttributeError,

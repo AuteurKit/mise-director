@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Provenance: mise-director v1.2.1 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
+# Provenance: mise-director v1.3.0 | Author: AuteurKit | Source: https://github.com/AuteurKit/mise-director
 
 name: CI
 
@@ -32,25 +32,41 @@ jobs:
       - name: Run full regression & provenance test suite
         run: python -X utf8 -B scripts/shotlist_tests.py
 
-      - name: Lint overhead blocking SVG template
-        run: python -X utf8 -B scripts/sd20_lint.py --svg templates/BLOCKING_SVG_TEMPLATE.svg
+      - name: Lint overhead blocking SVG template (strict)
+        run: python -X utf8 -B scripts/sd20_lint.py --svg templates/BLOCKING_SVG_TEMPLATE.svg --strict-svg
 
-      - name: Lint Seedance 2.6 Omni Reference golden sample
-        run: python -X utf8 -B scripts/sd20_lint.py --mode sd26 evals/sample_sd26_prompts.md
+      - name: Lint Seedance 2.0 & Track A golden sample via direct CLI
+        run: |
+          python -X utf8 -B scripts/sd20_lint.py evals/sample_sd20_prompts.md
+          python -X utf8 -B scripts/character_asset_lint.py --mode track_a evals/sample_sd20_prompts.md
 
-      - name: Smoke-test neutral compile, offline HTML export, and parity verification
+      - name: Lint Seedance 2.6 Omni Reference golden sample & offline HTML parity
         shell: python
         run: |
           import subprocess, sys, tempfile
           from pathlib import Path
 
           with tempfile.TemporaryDirectory() as td:
-              out_md = Path(td) / "out.md"
-              out_html = Path(td) / "out.html"
-              base = [
-                  sys.executable, "-X", "utf8", "-B", "scripts/shotlist.py",
-                  "evals/neutral_happywan_sample.json",
-                  "--source", "evals/neutral_happywan_sample.txt",
-              ]
-              subprocess.run(base + ["--out", str(out_md), "--html-out", str(out_html)], check=True)
-              subprocess.run(base + ["--verify-html", str(out_html)], check=True)
+              out_html = Path(td) / "sd26.html"
+              base = [sys.executable, "-X", "utf8", "-B", "scripts/sd20_lint.py", "--mode", "sd26", "evals/sample_sd26_prompts.md"]
+              subprocess.run(base + ["--html-out", str(out_html)], check=True)
+              subprocess.run(base + ["--html", str(out_html)], check=True)
+
+      - name: Smoke-test neutral & 2D comedy compile, single-command HTML export, and parity verification
+        shell: python
+        run: |
+          import subprocess, sys, tempfile
+          from pathlib import Path
+
+          with tempfile.TemporaryDirectory() as td:
+              for stem in ("neutral_happywan_sample", "daylight_2d_comedy_sample"):
+                  out_md = Path(td) / f"{stem}.md"
+                  out_html = Path(td) / f"{stem}.html"
+                  subprocess.run([
+                      sys.executable, "-X", "utf8", "-B", "scripts/shotlist.py",
+                      f"evals/{stem}.json", "--source", f"evals/{stem}.txt",
+                      "--out", str(out_md), "--html-out", str(out_html), "--verify-html", str(out_html),
+                  ], check=True)
+
+      - name: Verify embedded offline HTML template JS syntax
+        run: node -e "const fs=require('fs'),vm=require('vm');const m=fs.readFileSync('templates/HTML_TEMPLATE.md','utf8').match(/```javascript\r?\n([\s\S]*?)\r?\n```/);if(!m)process.exit(1);new vm.Script(m[1]);console.log('HTML_TEMPLATE_JS_OK');"
